@@ -11,8 +11,8 @@ export function HeroBrandAnimation() {
     const stage = stageRef.current;
     if (!stage) return;
     if (!('IntersectionObserver' in window)) {
-      setVisible(true);
-      return;
+      const timer = globalThis.setTimeout(() => setVisible(true), 0);
+      return () => globalThis.clearTimeout(timer);
     }
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {

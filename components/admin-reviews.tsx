@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Image from 'next/image';
 
 type Product = { id: string; name: string; active: boolean };
 type Review = {
@@ -42,20 +43,20 @@ export default function AdminReviews() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     try {
       const [reviewResponse, productResponse] = await Promise.all([fetch('/api/admin/reviews'), fetch('/api/admin/products')]);
       const [reviewData, productData] = await Promise.all([reviewResponse.json(), productResponse.json()]);
       if (!reviewResponse.ok || !productResponse.ok) throw new Error(reviewData.error || productData.error || 'Could not load reviews.');
       setReviews(reviewData);
-      setProducts(productData.map((product: any) => ({ id: product.id, name: product.name, active: product.active })));
+      setProducts(productData.map((product: Product) => ({ id: product.id, name: product.name, active: product.active })));
       setMessage('');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not load reviews.'); }
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { queueMicrotask(() => void load(false)); }, [load]);
 
   async function saveNew(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -176,7 +177,7 @@ export default function AdminReviews() {
             <label className="field-label">Related product<select name="productId" defaultValue={review.productId || ''}><option value="">General store review</option>{products.filter(product => product.active).map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>
             <label className="field-label span-two">Order reference<input name="orderNumber" maxLength={120} defaultValue={review.order?.number || ''} placeholder="Leave blank if not verified"/></label>
             <label className="field-label span-two">Review text<textarea name="body" required minLength={5} maxLength={3000} rows={4} defaultValue={review.body}/></label>
-            {review.screenshotUrl && <div className="admin-review-proof"><a href={review.screenshotUrl} target="_blank" rel="noreferrer"><img src={review.screenshotUrl} alt={`Screenshot shared by ${review.author}`} loading="lazy"/></a><button className="button admin-review-delete" type="button" onClick={() => void removeScreenshot(review)}>Remove screenshot</button></div>}
+            {review.screenshotUrl && <div className="admin-review-proof"><a href={review.screenshotUrl} target="_blank" rel="noreferrer"><Image src={review.screenshotUrl} alt={`Screenshot shared by ${review.author}`} width={600} height={800} unoptimized/></a><button className="button admin-review-delete" type="button" onClick={() => void removeScreenshot(review)}>Remove screenshot</button></div>}
             <label className="field-label span-two">Replace or add screenshot <input name="screenshot" type="file" accept="image/jpeg,image/png,image/webp"/><small>Optional · JPEG, PNG, or WebP · max 5 MB</small></label>
             <label className="check-row"><input name="customerConsent" type="checkbox" defaultChecked={review.customerConsent}/> Customer permission to publish review</label>
             <label className="check-row"><input name="screenshotConsent" type="checkbox" defaultChecked={review.screenshotConsent}/> Separate customer permission to publish screenshot</label>

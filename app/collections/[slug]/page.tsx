@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ProductCard } from '@/components/product-card';
 import { money } from '@/lib/money';
+import { colorHex, colorName } from '@/lib/colors';
+import type { CSSProperties } from 'react';
 import type { Prisma } from '@/generated/prisma/client';
 
 export const dynamic = 'force-dynamic';
@@ -21,21 +23,22 @@ export default async function Collection({ params, searchParams }: {
   const { slug } = await params;
   const search = await searchParams;
   const special = specials[slug];
-  const category = special ? null : await db.category.findUnique({ where: { slug } });
+  const category = special ? null : await db.category.findFirst({ where: { slug, active: true } });
   if (!special && !category) notFound();
 
   const page = Math.max(1, Number(search.page) || 1);
   const pageSize = 24;
   const where: Prisma.ProductWhereInput = {
     active: true,
+    category: { active: true },
     ...(special ? special.where : { categoryId: category!.id }),
-    ...(search.q ? { OR: [{ name: { contains: search.q, mode: 'insensitive' } }, { sku: { contains: search.q, mode: 'insensitive' } }] } : {}),
+    ...(search.q ? { OR: [{ name: { contains: search.q } }, { sku: { contains: search.q } }] } : {}),
     ...(search.color || search.available === '1' ? { variants: { some: { ...(search.color ? { color: search.color } : {}), ...(search.available === '1' ? { stock: { gt: 0 } } : {}), active: true } } } : {}),
   };
   const [products, total, all, offers, settings] = await Promise.all([
     db.product.findMany({ where, include: { category: true, variants: true }, orderBy: search.sort === 'price-asc' ? { price: 'asc' } : search.sort === 'price-desc' ? { price: 'desc' } : { createdAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
     db.product.count({ where }),
-    db.product.findMany({ where: { active: true, ...(special ? special.where : { categoryId: category!.id }) }, select: { colors: true }, take: 500 }),
+    db.product.findMany({ where: { active: true, category: { active: true }, ...(special ? special.where : { categoryId: category!.id }) }, select: { colors: true }, take: 500 }),
     slug === 'offers' ? db.promotion.findMany({ where: { active: true, AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: new Date() } }] }, { OR: [{ endsAt: null }, { endsAt: { gte: new Date() } }] }] }, select: { id: true, name: true, type: true, code: true, minimumOrder: true, maxUses: true, useCount: true }, orderBy: { createdAt: 'desc' } }) : Promise.resolve([]),
     db.storeSettings.findUnique({ where: { id: 'store' } }),
   ]);
@@ -49,7 +52,7 @@ export default async function Collection({ params, searchParams }: {
     {slug === 'offers' && offers.length > 0 && <div className="offer-list">{offers.filter(promotion => promotion.maxUses === null || promotion.useCount < promotion.maxUses).map(promotion => <article key={promotion.id}><strong>{promotion.name}</strong><span>{promotion.code ? `Use code ${promotion.code}` : promotion.type.replaceAll('_', ' ')}{promotion.minimumOrder ? ` · Minimum ${money(promotion.minimumOrder, displayCurrency, usdToPkrRate)}` : ''}</span></article>)}</div>}
     <form method="get" className="filterbar">
       <input name="q" placeholder="Search this collection" defaultValue={search.q}/>
-      <select name="color" defaultValue={search.color || ''}><option value="">All colours</option>{colors.map(color => <option key={color} value={color}>{color}</option>)}</select>
+      <fieldset className="filter-colours"><legend>Colour</legend><label className={`filter-colour-option${!search.color ? ' selected' : ''}`}><input type="radio" name="color" value="" defaultChecked={!search.color}/><span className="filter-colour-all">All</span></label>{colors.map(color => <label key={color} className={`filter-colour-option${search.color === color ? ' selected' : ''}`} title={colorName(color)}><input type="radio" name="color" value={color} defaultChecked={search.color === color}/><i style={{ '--swatch-color': colorHex(color) } as CSSProperties}/><span>{colorName(color)}</span></label>)}</fieldset>
       <select name="available" defaultValue={search.available || ''}><option value="">Any stock status</option><option value="1">In stock</option></select>
       <select name="sort" defaultValue={search.sort || 'latest'}><option value="latest">Latest</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option></select>
       <button className="button dark"><Search size={15}/> Apply</button>

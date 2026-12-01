@@ -8,7 +8,7 @@ import { internationalShippingError, isPakistan } from '@/lib/shipping';
 
 const schema = z.object({
   purchaseType: z.enum(['RETAIL', 'WHOLESALE']).default('RETAIL'),
-  paymentMethod: z.enum(['COD', 'CARD']).default('COD'),
+  paymentMethod: z.enum(['COD', 'CARD', 'BANK_TRANSFER']).default('COD'),
   country: z.string().trim().min(2).max(100).default('Pakistan'),
   coupon: z.string().max(40).optional(),
   items: z.array(z.object({
@@ -41,6 +41,9 @@ export async function POST(req: Request) {
   if (shippingError) return NextResponse.json({ error: shippingError }, { status: 400 });
   if (!isPakistan(input.country) && input.paymentMethod !== 'CARD') {
     return NextResponse.json({ error: 'International orders require card payment. Cash on Delivery is only available in Pakistan.' }, { status: 400 });
+  }
+  if (input.paymentMethod === 'BANK_TRANSFER' && (!isPakistan(input.country) || !settings.bankTransferEnabled)) {
+    return NextResponse.json({ error: 'Bank transfer is available only for enabled Pakistan orders.' }, { status: 400 });
   }
   if (!isPakistan(input.country) && (!gateway.cardPaymentsEnabled || gateway.cardPaymentEnvironment !== 'production')) {
     return NextResponse.json({ error: 'International checkout is unavailable until the live card gateway is approved and configured.' }, { status: 503 });
@@ -118,14 +121,24 @@ export async function POST(req: Request) {
       : 'This offer does not apply to the selected items.';
   } else if (couponApplied) couponMessage = 'Offer applied.';
 
-  const wholesaleQuantity = input.items.reduce((sum, item) => sum + item.quantity, 0);
+  const productQuantities = new Map<string, number>();
+  for (const item of input.items) productQuantities.set(item.productId, (productQuantities.get(item.productId) || 0) + item.quantity);
+  const wholesaleRequirements = input.purchaseType === 'WHOLESALE'
+    ? products.map(product => {
+      const minimum = product.wholesaleMinimum ?? wholesaleMinimum;
+      const quantity = productQuantities.get(product.id) || 0;
+      return { productId: product.id, productName: product.name, minimum, quantity, remaining: Math.max(0, minimum - quantity) };
+    })
+    : [];
+  const wholesaleQuantityRemaining = wholesaleRequirements.reduce((sum, item) => sum + item.remaining, 0);
   return NextResponse.json({
     ...totals,
     cardDiscount: input.paymentMethod === 'CARD' ? totals.automaticDiscount : 0,
     cardPaymentsEnabled: gateway.cardPaymentsEnabled,
     couponApplied,
     couponMessage,
-    wholesaleMinimumMet: input.purchaseType !== 'WHOLESALE' || wholesaleQuantity >= wholesaleMinimum,
-    wholesaleQuantityRemaining: input.purchaseType === 'WHOLESALE' ? Math.max(0, wholesaleMinimum - wholesaleQuantity) : 0,
+    wholesaleMinimumMet: input.purchaseType !== 'WHOLESALE' || wholesaleQuantityRemaining === 0,
+    wholesaleQuantityRemaining,
+    wholesaleRequirements,
   });
 }

@@ -3,11 +3,24 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { money } from '@/lib/money';
+import { colorName } from '@/lib/colors';
+
+type OrderLookup = {
+  number: string;
+  orderType: 'RETAIL' | 'WHOLESALE';
+  status: string;
+  paymentStatus: string;
+  total: number;
+  createdAt: string;
+  canCancel: boolean;
+  cancellation: { reason: string; createdAt: string } | null;
+  items: Array<{ id: string; productName: string; quantity: number; color: string | null; size: string | null; fitting: string }>;
+};
 
 export default function Account() {
   const [number, setNumber] = useState('');
   const [email, setEmail] = useState('');
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<OrderLookup | null>(null);
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,7 +84,7 @@ export default function Account() {
       <p>Type: {result.orderType === 'WHOLESALE' ? 'Wholesale' : 'Retail'} · Status: {result.status} · Payment: {result.paymentStatus} · Total: {money(result.total)}</p>
       <p>Placed {new Date(result.createdAt).toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi' })}</p>
       {result.cancellation?.reason && <p className="error-note">Cancelled reason: {result.cancellation.reason}</p>}
-      {result.items.map((item: any) => <div className="admin-product" key={item.id}><strong>{item.productName} × {item.quantity}</strong><span>{item.color} {item.size} {item.fitting === 'CUSTOM' ? '· Custom measurements' : ''}</span></div>)}
+      {result.items.map(item => <div className="admin-product" key={item.id}><strong>{item.productName} × {item.quantity}</strong><span>{item.color ? colorName(item.color) : ''} {item.size} {item.fitting === 'CUSTOM' ? '· Custom measurements' : ''}</span></div>)}
 
       {result.canCancel && <form className="admin-form" onSubmit={cancelOrder}>
         <h3>Cancel this order</h3>

@@ -8,6 +8,7 @@ import { getProductImages } from '@/lib/product-images';
 import { useCurrency } from '@/components/currency-provider';
 import type { StorefrontProduct } from '@/lib/storefront-types';
 import { useCart } from './cart-context';
+import { ColorSwatches } from '@/components/color-controls';
 
 export function ProductCard({ product }: { product: StorefrontProduct }) {
   const images = getProductImages(product);
@@ -66,7 +67,7 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
         <div><h3>{product.name}</h3><p>{product.category?.name}</p></div>
         <div className="card-prices"><strong>{formatPrice(product.price, usdPriceCents)}</strong>{discounted && <del>{formatPrice(compareAtPrice, product.compareAtPriceUsdCents)}</del>}</div>
       </div>
-      {colors.length > 0 && <div className="swatches">{colors.slice(0, 5).map((value: string) => <span key={value} title={value}>{value}</span>)}</div>}
+      {colors.length > 0 && <ColorSwatches colors={colors.slice(0, 5)} compact/>}
       {sizes.length > 0 && <small className="stock-caption">Sizes: {sizes.slice(0, 6).join(' · ')}</small>}
       {product.variants && <small className="stock-caption">{product.variants.some(variant => variant.active && variant.stock > 0) ? 'In stock' : 'Sold out'}</small>}
     </Link>
@@ -78,7 +79,7 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
         <span className="eyebrow">QUICK ADD</span>
         <h2 id={`quick-add-${product.id}`}>{product.name}</h2>
         <p className="small-note">{formatPrice(product.price, usdPriceCents)} · choose your colour and size</p>
-        {colors.length > 0 && <label className="field-label">Colour<select value={color} onChange={event => setColor(event.target.value)}>{colors.map((value: string) => <option key={value} value={value}>{value}</option>)}</select></label>}
+        {colors.length > 0 && <fieldset className="color-choice-field"><legend>Colour <span>{color.split('|')[0]}</span></legend><ColorSwatches colors={colors} selected={color} onSelect={setColor}/></fieldset>}
         {sizes.length > 0 && <label className="field-label">Size<select value={size} onChange={event => setSize(event.target.value)}>{sizes.map((value: string) => <option key={value} value={value}>{value}</option>)}</select></label>}
         <p className="stock-note">{stock > 0 ? `${stock} available in this option` : 'This option is currently unavailable'}</p>
         <label className="field-label">Quantity<input type="number" min="1" max={Math.max(1, stock)} value={quantity} onChange={event => setQuantity(Math.max(1, Math.min(Math.max(1, stock), Number(event.target.value) || 1)))}/></label>

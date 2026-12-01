@@ -15,10 +15,10 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid cancellation request.' }, { status: 400 });
   if (!await checkRateLimit(req, 'order-cancel', 10)) return NextResponse.json({ error: 'Too many attempts. Please wait a few minutes and try again.' }, { status: 429 });
   const { number, email, reason } = parsed.data;
-  const order = await db.order.findFirst({ where: { number, email: { equals: email, mode: 'insensitive' } }, select: { id: true, paymentStatus: true } });
+  const order = await db.order.findFirst({ where: { number, email: { equals: email } }, select: { id: true, paymentStatus: true } });
   if (!order) return NextResponse.json({ error: 'No matching order found.' }, { status: 404 });
-  if (order.paymentStatus === 'PAID') {
-    return NextResponse.json({ error: 'This order is already paid by card. Please contact the store on WhatsApp to cancel it and arrange a refund.' }, { status: 409 });
+  if (['PAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)) {
+    return NextResponse.json({ error: 'This order has an advance payment recorded. Please contact the store to discuss cancellation and any refund.' }, { status: 409 });
   }
   try {
     await db.$transaction(tx => cancelOrderInTx(tx, order.id, { reason, canceledBy: 'CUSTOMER', allowedStatuses: CUSTOMER_CANCELLABLE_STATUSES }));

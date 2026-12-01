@@ -7,13 +7,17 @@ import { measurementGroups } from '@/lib/measurements';
 import { assertSafepayReady, createSafepayCheckoutUrl, createSafepayTracker, safepayStatus } from '@/lib/payments/safepay';
 import { internationalShippingError, isPakistan } from '@/lib/shipping';
 import { getStoreSettings } from '@/lib/store-settings';
+import { hashProofToken } from '@/lib/bank-transfer';
+import type { Order, OrderItem } from '@/generated/prisma/client';
+
+type CheckoutOrder = Order & { items: OrderItem[] };
 
 function toCurrencyMinor(amountPkr: number, currency: DisplayCurrency, exchangeRate: number) {
   return currency === 'USD' ? Math.round(amountPkr / exchangeRate * 100) : amountPkr;
 }
 
-function orderMessage(order: any, number: string, whatsapp: string) {
-  const items = order.items.map((item: any) =>
+function orderMessage(order: CheckoutOrder, number: string, whatsapp: string) {
+  const items = order.items.map((item) =>
     `${item.productName} × ${item.quantity} | PKR ${item.unitPrice}/piece${item.color ? ` | ${item.color}` : ''}${item.size ? ` | ${item.size}` : ''}${item.fitting === 'CUSTOM' ? ` | Custom measurements: ${JSON.stringify(item.measurements)}` : ''}`,
   ).join('\n');
   const message = [
@@ -33,7 +37,7 @@ function orderMessage(order: any, number: string, whatsapp: string) {
     : null;
 }
 
-function responseForOrder(order: any, whatsapp: string, status = 200) {
+function responseForOrder(order: CheckoutOrder, whatsapp: string, status = 200) {
   return NextResponse.json({
     ok: true,
     orderNumber: order.number,
@@ -44,6 +48,13 @@ function responseForOrder(order: any, whatsapp: string, status = 200) {
     paymentStatus: order.paymentStatus,
     whatsappUrl: orderMessage(order, order.number, whatsapp),
   }, { status });
+}
+
+function bankTransferResponse(order: CheckoutOrder, token: string, status = 200) {
+  return NextResponse.json({ ok: true, orderNumber: order.number, total: order.total, advanceAmount: order.advanceAmount,
+    remainingAmount: order.total - (order.advanceAmount || 0), paymentExpiresAt: order.paymentExpiresAt,
+    paymentMethod: order.paymentMethod, paymentStatus: order.paymentStatus, proofToken: token,
+    bank: { name: order.bankNameSnapshot, accountTitle: order.bankAccountTitleSnapshot, iban: order.bankIbanSnapshot } }, { status });
 }
 
 async function releaseUnlinkedCardOrder(orderId: string) {
@@ -76,6 +87,9 @@ export async function POST(req: Request) {
   if (!domesticOrder && input.paymentMethod !== 'CARD') {
     return NextResponse.json({ error: 'International orders require card payment. Cash on Delivery is only available in Pakistan.' }, { status: 400 });
   }
+  if (input.paymentMethod === 'BANK_TRANSFER' && (!domesticOrder || !input.proofToken)) {
+    return NextResponse.json({ error: 'Bank transfer is available for Pakistan orders only. Refresh checkout and try again.' }, { status: 400 });
+  }
   const gatewayStatus = safepayStatus();
   if (!domesticOrder && (!gatewayStatus.cardPaymentsEnabled || gatewayStatus.cardPaymentEnvironment !== 'production')) {
     return NextResponse.json({ error: 'International checkout is unavailable until the live card gateway is approved and configured.' }, { status: 503 });
@@ -104,7 +118,7 @@ export async function POST(req: Request) {
       if (currentShippingError) throw new Error(currentShippingError);
       if (!isPakistan(input.country) && input.paymentMethod !== 'CARD') throw new Error('International orders require card payment. Cash on Delivery is only available in Pakistan.');
       if (input.paymentMethod === 'COD' && !settings.codEnabled) throw new Error('Cash on Delivery is currently unavailable.');
-      const wholesaleQuantity = input.items.reduce((sum, item) => sum + item.quantity, 0);
+      if (input.paymentMethod === 'BANK_TRANSFER' && (!domesticOrder || !settings.bankTransferEnabled)) throw new Error('Bank transfer is currently unavailable for this order.');
       const wholesaleMinimum = settings.wholesaleMinimum ?? 50;
       const wholesalePrice = settings.wholesalePrice ?? 1000;
       const wholesaleDeliveryFee = settings.wholesaleDeliveryFee ?? 850;
@@ -116,15 +130,20 @@ export async function POST(req: Request) {
       const freeDeliveryThresholdPkr = domesticOrder
         ? priceInPkr(settings.freeDeliveryThreshold, currency, exchangeRate, settings.freeDeliveryThresholdUsdCents)
         : Number.MAX_SAFE_INTEGER;
-      if (input.purchaseType === 'WHOLESALE' && wholesaleQuantity < wholesaleMinimum) {
-        throw new Error(`Wholesale orders require at least ${wholesaleMinimum} pieces. Add ${wholesaleMinimum - wholesaleQuantity} more.`);
-      }
       const ids = [...new Set(input.items.map((item) => item.productId))];
-      const products = await tx.product.findMany({ where: { id: { in: ids }, active: true }, include: { variants: true, category: true } });
+       const products = await tx.product.findMany({ where: { id: { in: ids }, active: true, category: { active: true } }, include: { variants: true, category: true } });
       if (products.length !== ids.length) throw new Error('A product is no longer available.');
       if (input.purchaseType === 'WHOLESALE') {
         const unavailable = products.find((product) => !product.wholesaleEnabled);
         if (unavailable) throw new Error(`${unavailable.name} is not currently available for wholesale.`);
+        const productQuantities = new Map<string, number>();
+        for (const item of input.items) productQuantities.set(item.productId, (productQuantities.get(item.productId) || 0) + item.quantity);
+        const shortProduct = products.find((product) => (productQuantities.get(product.id) || 0) < (product.wholesaleMinimum ?? wholesaleMinimum));
+        if (shortProduct) {
+          const minimum = shortProduct.wholesaleMinimum ?? wholesaleMinimum;
+          const quantity = productQuantities.get(shortProduct.id) || 0;
+          throw new Error(`${shortProduct.name} requires at least ${minimum} wholesale pieces. Add ${minimum - quantity} more of this product.`);
+        }
       }
 
       const rows = input.items.map((line) => {
@@ -210,6 +229,14 @@ export async function POST(req: Request) {
           total: totals.total,
           paymentMethod: input.paymentMethod,
           paymentStatus: 'UNPAID',
+          ...(input.paymentMethod === 'BANK_TRANSFER' ? {
+            advanceAmount: input.purchaseType === 'WHOLESALE' ? Math.round(totals.total * 0.4) : totals.total,
+            paymentExpiresAt: new Date(Date.now() + 36 * 60 * 60 * 1000),
+            proofUploadTokenHash: hashProofToken(input.proofToken!),
+            bankNameSnapshot: settings.bankName,
+            bankAccountTitleSnapshot: settings.bankAccountTitle,
+            bankIbanSnapshot: settings.bankIban,
+          } : {}),
           stitchingStatus: custom ? 'NEEDS_REVIEW' : 'NOT_REQUIRED',
           whatsappNumber: settings.whatsappNumber,
           items: { create: rows.map(({ line, product, variant, unitPrice }, index) => ({
@@ -243,6 +270,11 @@ export async function POST(req: Request) {
     }, { isolationLevel: 'Serializable' });
 
     if (result.order.paymentMethod === 'COD') return responseForOrder(result.order, result.whatsapp, result.created ? 201 : 200);
+    if (result.order.paymentMethod === 'BANK_TRANSFER') {
+      if (result.order.proofUploadTokenHash !== hashProofToken(input.proofToken!)) return NextResponse.json({ error: 'This checkout token does not match the saved order. Start checkout again.' }, { status: 409 });
+      if (result.order.status === 'CANCELLED') return NextResponse.json({ error: 'This order has expired. Please place a new order.' }, { status: 409 });
+      return bankTransferResponse(result.order, input.proofToken!, result.created ? 201 : 200);
+    }
     if (result.order.status === 'CANCELLED' || result.order.paymentStatus === 'FAILED') {
       return NextResponse.json({ error: 'This card payment attempt was cancelled. Please refresh the basket and start again.' }, { status: 409 });
     }

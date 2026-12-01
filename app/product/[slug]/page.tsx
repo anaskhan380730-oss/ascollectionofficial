@@ -13,7 +13,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     db.product.findUnique({ where: { slug, active: true }, include: { category: true, variants: true } }),
     db.storeSettings.findUnique({ where: { id: 'store' } }),
   ]);
-  if (!product) notFound();
+  if (!product || !product.category.active) notFound();
 
   const gateway = safepayStatus();
   const internationalCountries = parseInternationalCountries(settings?.internationalCountries).join(', ');

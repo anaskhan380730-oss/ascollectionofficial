@@ -5,5 +5,67 @@ import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { WhatsAppFloat } from '@/components/whatsapp-float';
 import { CurrencyNotice, CurrencyProvider } from '@/components/currency-provider';
-export const metadata: Metadata = { title:'AS Collection | Pakistani Fashion', description:'Premium Pakistani women’s fashion, thoughtfully made.' };
-export default function RootLayout({children}:{children:React.ReactNode}) { return <html lang="en"><body><CartProvider><CurrencyProvider><Header/><CurrencyNotice/>{children}<Footer/><WhatsAppFloat/></CurrencyProvider></CartProvider></body></html>; }
+import { SITE_NAME, absoluteUrl, jsonLd, siteOrigin } from '@/lib/seo';
+
+const description = 'AS Collection — premium Pakistani women’s fashion. Shop new arrivals, everyday silhouettes, and wholesale orders with delivery across Pakistan.';
+
+export const metadata: Metadata = {
+  metadataBase: new URL(siteOrigin()),
+  title: {
+    default: `${SITE_NAME} | Pakistani Fashion`,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description,
+  applicationName: SITE_NAME,
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    locale: 'en_PK',
+    title: `${SITE_NAME} | Pakistani Fashion`,
+    description,
+    images: [{ url: '/homepage-hero.png', alt: 'AS Collection Pakistani fashion' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `${SITE_NAME} | Pakistani Fashion`,
+    description,
+    images: ['/homepage-hero.png'],
+  },
+  robots: { index: true, follow: true },
+};
+
+const siteJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      name: SITE_NAME,
+      url: siteOrigin(),
+      logo: absoluteUrl('/as-logo.png'),
+    },
+    {
+      '@type': 'WebSite',
+      name: SITE_NAME,
+      url: siteOrigin(),
+    },
+  ],
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteJsonLd) }} />
+        <CartProvider>
+          <CurrencyProvider>
+            <Header />
+            <CurrencyNotice />
+            {children}
+            <Footer />
+            <WhatsAppFloat />
+          </CurrencyProvider>
+        </CartProvider>
+      </body>
+    </html>
+  );
+}

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { notificationProviderStatus, runDueOrderConfirmations } from '@/lib/notifications';
+import { expirePendingBankTransfers } from '@/lib/bank-transfer';
 
 function authorized(request: Request) {
   const secret = process.env.CRON_SECRET?.trim();
@@ -17,8 +18,8 @@ export async function POST(request: Request) {
       providers: notificationProviderStatus(),
     }, { status: 401 });
   }
-  const confirmations = await runDueOrderConfirmations();
-  return NextResponse.json({ ok: true, providers: notificationProviderStatus(), confirmations });
+  const [confirmations, bankTransferExpiry] = await Promise.all([runDueOrderConfirmations(), expirePendingBankTransfers()]);
+  return NextResponse.json({ ok: true, providers: notificationProviderStatus(), confirmations, bankTransferExpiry });
 }
 
 export async function GET(request: Request) {

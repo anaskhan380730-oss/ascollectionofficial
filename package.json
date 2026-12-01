@@ -7,28 +7,33 @@
     "node": "^22.12.0 || ^24.0.0"
   },
   "scripts": {
+    "predev": "prisma generate",
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && next build --webpack",
+    "build:hostinger": "prisma migrate deploy && prisma generate && next build --webpack",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "prisma generate && tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate:status": "prisma migrate status",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "vitest run"
+    "db:copy:postgres-to-mysql": "prisma generate --config prisma/postgresql.config.ts && prisma generate && tsx scripts/copy-postgres-to-mysql.ts",
+    "test": "vitest run --pool=threads"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.0.0",
-    "@prisma/client": "^7.0.0",
+    "@prisma/adapter-mariadb": "7.10.1",
+    "@prisma/client": "7.10.1",
     "bcryptjs": "^3.0.2",
     "dotenv": "^16.5.0",
     "jose": "^6.0.11",
     "lucide-react": "^0.468.0",
+    "mariadb": "3.5.5",
     "next": "^16.4.6",
-    "pg": "^8.16.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "zod": "^3.25.28"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -38,14 +43,19 @@
     "@types/react-dom": "^19.2.0",
     "eslint": "^9.37.0",
     "eslint-config-next": "^16.4.6",
-    "prisma": "^7.0.0",
+    "prisma": "7.10.1",
     "tsx": "^4.19.4",
     "typescript": "^5.9.3",
-    "vitest": "^3.1.4"
+    "vitest": "^4.1.12",
+    "@prisma/adapter-pg": "7.10.1",
+    "pg": "8.16.0"
   },
   "allowScripts": {
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true,
     "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "effect": "^3.22.1"
   }
 }

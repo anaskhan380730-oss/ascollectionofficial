@@ -1,9 +1,11 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '../generated/prisma/client.js';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 
-const db = new PrismaClient({adapter:new PrismaPg({connectionString:process.env.DATABASE_URL})});
+const databaseUrl = new URL(process.env.DATABASE_URL || '');
+if (databaseUrl.protocol !== 'mysql:') throw new Error('DATABASE_URL must point to MySQL before running the seed.');
+const db = new PrismaClient({adapter:new PrismaMariaDb({host:databaseUrl.hostname,port:Number(databaseUrl.port||3306),user:decodeURIComponent(databaseUrl.username),password:decodeURIComponent(databaseUrl.password),database:decodeURIComponent(databaseUrl.pathname.replace(/^\//,'')),connectionLimit:3})});
 const field=(key:string,label:string,min=1,max=500)=>({key,label,required:true,min,max});
 
 async function main(){

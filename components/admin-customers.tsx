@@ -8,8 +8,8 @@ export default function AdminCustomers() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
+  const load = useCallback(async (showLoading = true) => {
+    if (showLoading) { setLoading(true); setError(''); }
     try {
       const response = await fetch('/api/admin/customers', { cache: 'no-store' });
       const data = await response.json();
@@ -19,7 +19,7 @@ export default function AdminCustomers() {
       setError(failure instanceof Error ? failure.message : 'Could not load customers.');
     } finally { setLoading(false); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { queueMicrotask(() => void load(false)); }, [load]);
 
   return <section className="admin-card">
     <div className="admin-abandoned-heading"><div><h2>Customer accounts · latest {customers.length}</h2><p>Registered accounts and completed orders, up to the latest 100.</p></div><button className="button" type="button" onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>

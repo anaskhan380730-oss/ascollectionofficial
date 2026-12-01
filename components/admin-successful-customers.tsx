@@ -24,8 +24,8 @@ export default function AdminSuccessfulCustomers() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
+  const load = useCallback(async (showLoading = true) => {
+    if (showLoading) { setLoading(true); setError(''); }
     try {
       const response = await fetch('/api/admin/successful-customers', { cache: 'no-store' });
       const data = await response.json();
@@ -37,7 +37,7 @@ export default function AdminSuccessfulCustomers() {
     } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { queueMicrotask(() => void load(false)); }, [load]);
 
   async function sendFeedback(lastOrderId: string) {
     setMessage('');

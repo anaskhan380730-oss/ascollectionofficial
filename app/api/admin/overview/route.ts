@@ -29,9 +29,9 @@ export async function GET() {
 
   const [totalOrders, paid, monthPaid, paidByCurrency, ordersByCurrency, internationalOrders, todayOrders, deliveryCharges, pendingCod, statuses, payments, returns, chartOrders, recentOrders, productCount, lowStock] = await Promise.all([
     db.order.count(),
-    db.order.aggregate({ where: { paymentStatus: 'PAID', paidCurrency: 'PKR' }, _sum: { paidAmountMinor: true }, _count: { _all: true } }),
-    db.order.aggregate({ where: { paymentStatus: 'PAID', paidCurrency: 'PKR', createdAt: { gte: monthStart } }, _sum: { paidAmountMinor: true }, _count: { _all: true } }),
-    db.order.groupBy({ by: ['paidCurrency'], where: { paymentStatus: 'PAID', paidCurrency: { not: null } }, _sum: { paidAmountMinor: true }, _count: { _all: true } }),
+    db.order.aggregate({ where: { paymentStatus: { in: ['PAID', 'PARTIALLY_PAID'] }, paidCurrency: 'PKR' }, _sum: { paidAmountMinor: true }, _count: { _all: true } }),
+    db.order.aggregate({ where: { paymentStatus: { in: ['PAID', 'PARTIALLY_PAID'] }, paidCurrency: 'PKR', createdAt: { gte: monthStart } }, _sum: { paidAmountMinor: true }, _count: { _all: true } }),
+    db.order.groupBy({ by: ['paidCurrency'], where: { paymentStatus: { in: ['PAID', 'PARTIALLY_PAID'] }, paidCurrency: { not: null } }, _sum: { paidAmountMinor: true }, _count: { _all: true } }),
     db.order.groupBy({ by: ['orderCurrency'], where: { status: { not: 'CANCELLED' } }, _sum: { orderCurrencyTotal: true }, _count: { _all: true } }),
     db.order.groupBy({ by: ['country', 'city', 'orderCurrency'], where: { country: { not: 'Pakistan' }, status: { not: 'CANCELLED' } }, _sum: { orderCurrencyTotal: true }, _count: { _all: true } }),
     db.order.count({ where: { createdAt: { gte: todayStart } } }),
@@ -40,13 +40,16 @@ export async function GET() {
     db.order.groupBy({ by: ['status'], _count: { _all: true }, _sum: { total: true } }),
     db.order.groupBy({ by: ['paymentStatus'], _count: { _all: true }, _sum: { total: true } }),
     db.order.groupBy({ by: ['returnStatus'], _count: { _all: true }, _sum: { total: true } }),
-    db.order.findMany({ where: { paymentStatus: 'PAID', paidCurrency: 'PKR', createdAt: { gte: firstChartDay } }, select: { createdAt: true, paidAmountMinor: true } }),
+    db.order.findMany({ where: { paymentStatus: { in: ['PAID', 'PARTIALLY_PAID'] }, paidCurrency: 'PKR', createdAt: { gte: firstChartDay } }, select: { createdAt: true, paidAmountMinor: true } }),
     db.order.findMany({ orderBy: { createdAt: 'desc' }, take: 8, select: { id: true, number: true, customerName: true, total: true, shipping: true, status: true, paymentStatus: true, returnStatus: true, orderType: true, orderCurrency: true, orderCurrencyTotal: true, country: true, city: true, createdAt: true } }),
     db.product.count({ where: { active: true } }),
     db.variant.findMany({ where: { active: true, stock: { lte: 5 } }, orderBy: { stock: 'asc' }, take: 8, select: { id: true, color: true, size: true, stock: true, product: { select: { name: true } } } }),
   ]);
 
   const paidSales = paid._sum.paidAmountMinor || 0;
+  const pendingTransferBalances = await db.order.findMany({ where: { paymentMethod: 'BANK_TRANSFER', paymentStatus: 'PARTIALLY_PAID', status: { not: 'CANCELLED' }, returnStatus: { notIn: returnCompleted } }, select: { total: true, paidAmountMinor: true } });
+  const pendingCodAmount = (pendingCod._sum.total || 0) + pendingTransferBalances.reduce((sum, order) => sum + Math.max(0, order.total - (order.paidAmountMinor || 0)), 0);
+  const pendingCodCount = pendingCod._count._all + pendingTransferBalances.length;
   const paidCurrencyGroups = Object.fromEntries(paidByCurrency.map(group => [group.paidCurrency, { orders: group._count._all, value: group._sum.paidAmountMinor || 0 }]));
   const orderCurrencyGroups = Object.fromEntries(ordersByCurrency.map(group => [group.orderCurrency, { orders: group._count._all, value: group._sum.orderCurrencyTotal || 0 }]));
   const currencySales = ['PKR', 'USD'].map(currency => ({
@@ -81,8 +84,8 @@ export async function GET() {
       monthPaidOrders: monthPaid._count._all,
       todayOrders,
       deliveryCharges: deliveryCharges._sum.shipping || 0,
-      pendingCod: pendingCod._sum.total || 0,
-      pendingCodOrders: pendingCod._count._all,
+      pendingCod: pendingCodAmount,
+      pendingCodOrders: pendingCodCount,
       returnCases,
       completedReturnCases,
       activeProducts: productCount,

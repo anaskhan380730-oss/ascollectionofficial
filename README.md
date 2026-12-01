@@ -1,10 +1,10 @@
 # AS Collection
 
-AS Collection is a database-backed Pakistani women’s fashion storefront built with Next.js App Router, React, TypeScript, PostgreSQL, and Prisma ORM.
+AS Collection is a database-backed Pakistani women’s fashion storefront built with Next.js App Router, React, TypeScript, MySQL, and Prisma ORM.
 
 ## Start here
 
-Read [SETUP.md](./SETUP.md) for Windows and VS Code setup, PostgreSQL, administrator creation, catalog management, custom stitching, COD and delivery settings, promotion configuration, Cloudinary uploads, WhatsApp click-to-chat, and deployment.
+Read [SETUP.md](./SETUP.md) for Windows and VS Code setup, MySQL configuration, administrator creation, catalog management, custom stitching, COD and delivery settings, promotion configuration, Cloudinary uploads, WhatsApp click-to-chat, and deployment.
 
 ## Project status
 

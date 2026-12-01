@@ -107,6 +107,22 @@ export async function runDueOrderConfirmations(now = new Date()) {
   return { confirmed: results.length, delayHours: settings.confirmationDelayHours, results };
 }
 
+export async function notifyVerifiedBankTransfer(orderId: string) {
+  const [settings, order] = await Promise.all([
+    getStoreSettings(),
+    db.order.findUnique({ where: { id: orderId }, select: { id: true, number: true, customerName: true, email: true, phone: true, orderType: true, total: true, advanceAmount: true, paymentMethod: true, paymentStatus: true, status: true } }),
+  ]);
+  if (!order || order.paymentMethod !== 'BANK_TRANSFER' || order.status !== 'CONFIRMED') return { skipped: true };
+  const paid = order.advanceAmount || order.total;
+  const remaining = Math.max(0, order.total - paid);
+  const text = order.orderType === 'WHOLESALE'
+    ? `Assalam o Alaikum ${order.customerName}! Your ${settings.storeName} wholesale order #${order.number} is confirmed. We verified your PKR ${paid.toLocaleString('en-PK')} advance. The remaining PKR ${remaining.toLocaleString('en-PK')} is due by Cash on Delivery when delivered.`
+    : `Assalam o Alaikum ${order.customerName}! Your ${settings.storeName} order #${order.number} is confirmed. We verified your full bank transfer payment of PKR ${paid.toLocaleString('en-PK')}. Thank you for shopping with us.`;
+  const email = await deliverOnce('ORDER_CONFIRMATION', 'EMAIL', order.id, order.email, () => sendEmailMessage(order.email, `Order #${order.number} confirmed`, text));
+  const whatsapp = await deliverOnce('ORDER_CONFIRMATION', 'WHATSAPP', order.id, order.phone, () => sendWhatsApp(order.phone, text));
+  return { email, whatsapp };
+}
+
 export class FeedbackError extends Error {}
 
 export async function sendFeedbackRequest(lastDeliveredOrderId: string, now = new Date()) {

@@ -1,6 +1,6 @@
 # AS Collection: Windows setup and operations
 
-This project is a Next.js 16 App Router application with TypeScript, Prisma 7, and PostgreSQL. Use Node.js 22.12+ or 24.x for Prisma 7, Docker Desktop for local PostgreSQL, and VS Code. The project’s `.nvmrc` selects Node 22.12.0.
+This is a Next.js 16 App Router project with TypeScript, Prisma 7, MySQL, and VS Code. Use Node.js 22.12+ or 24.x for Prisma 7. The .nvmrc selects Node 22.12.0.
 
 ## 1. Open the project
 
@@ -16,17 +16,11 @@ The project includes `package-lock.json`; `npm ci` installs the locked dependenc
 
 If registry DNS fails, inspect it with `Resolve-DnsName registry.npmjs.org` and check your Windows network or approved proxy settings. Then run `npm install` again once the registry is reachable. Do not use `npm ci` before the lockfile exists.
 
-## 2. Start PostgreSQL
+## 2. Configure MySQL
 
-Start Docker Desktop, then run from the project folder:
+Install or use a MySQL 8-compatible database. Hostinger shared hosting provides MySQL; the website runtime still needs a plan that supports Node.js applications. Put the MySQL connection string in the private `.env` as `DATABASE_URL="mysql://USER:PASSWORD@HOST:3306/DATABASE"`. Do not commit or share database credentials.
 
-```powershell
-docker compose up -d db
-docker compose ps
-```
-
-The local database is PostgreSQL 16 and persists in the `ascollection_data` Docker volume. The local connection string is already in `.env.example`.
-
+This project no longer needs Docker to run the website or its database. The former local PostgreSQL Docker volume is kept on the machine as an untouched legacy copy; `docker-compose.yml` is removed and no `docker compose down -v` command is needed.
 ## 3. Configure environment variables
 
 ```powershell
@@ -120,27 +114,31 @@ For live payments, Safepay requires an approved live merchant account and enable
 
 The integration follows Safepay’s [Express Checkout flow](https://safepay-docs.netlify.app/build-your-integration/express-checkout/?platform=web), [webhook HMAC verification](https://safepay-docs.netlify.app/developers/webhooks/verify-hmac-signatures/), and [payment event definitions](https://safepay-docs.netlify.app/developers/webhooks/webhook-types/).
 
-## 12. Deploy
+## 12. Deploy to Hostinger
 
-Use a Node.js 22/24 hosting environment, managed PostgreSQL, and Cloudinary (or implement another persistent object-storage adapter). Set `DATABASE_URL`, `AUTH_SECRET`, `ADMIN_EMAIL`, and image-provider secrets in the host’s secret manager. Provision the database and run:
+Create a new MySQL database in Hostinger. Set both `DATABASE_URL` and `MYSQL_DATABASE_URL` to this new MySQL database while applying its schema and copying data. Set `POSTGRES_DATABASE_URL` to the existing PostgreSQL source for the one-time copy. Also configure `AUTH_SECRET`, `ADMIN_EMAIL`, and image/payment provider secrets privately.
+
+For existing PostgreSQL data, initialize the new MySQL schema, then run the one-time copy while both source and destination URLs are configured privately:
 
 ```powershell
 npm ci
 npx prisma generate
-npx prisma migrate deploy
+npm run db:migrate:deploy
+npm run db:copy:postgres-to-mysql
 npm run build
 npm start
 ```
 
-Run `npm run db:seed` once during initial provisioning to create the administrator and default content. Do not rerun seed with an initial admin email if you intend to change that user’s password; the seed creates the password only on first creation. For production, enable HTTPS, database backups, error monitoring, and an appropriate rate limit/WAF for login and checkout endpoints. Keep `.env` out of source control.
+Set `POSTGRES_DATABASE_URL` to the existing PostgreSQL source and `MYSQL_DATABASE_URL` to the new MySQL destination in private `.env` for the copy command. The copy utility reads PostgreSQL only, refuses a non-empty MySQL target unless `--resume` is explicitly supplied, and verifies row counts. Review its counts before opening the app on the new MySQL database. The source database and its Docker volume are not deleted. Keep an independent backup before production cutover.
 
+Run `npm run db:seed` only when provisioning a genuinely empty store; it is not needed after copying existing data. Enable HTTPS, backups, error monitoring, and an appropriate rate limit/WAF for login and checkout endpoints. Keep `.env` out of source control.
 ## 13. Customer accounts and password resets
 
-Customers can create an account, sign in, and review orders placed while signed in. Checkout does not collect or save unfinished-checkout contact details for follow-up.
+Customer sign-up, customer sign-in, and password-reset flows are not implemented. The `/account` page is an order lookup page: customers need their order reference and checkout email to look up or cancel an eligible order. Do not promise customer accounts or password-reset emails until those pages and API routes exist. Checkout can save consented unfinished-checkout details through its existing progress form; those records are separate from successful customer history.
 
-To enable password-reset emails, configure `RESEND_API_KEY` and `EMAIL_FROM` as server-side secrets. Verify the sender domain with Resend first, and set `APP_URL` to the public HTTPS website address in production. Until those settings are added, sign-in and account creation work, but password reset reports that email delivery is not configured. Never put the API key in a `NEXT_PUBLIC_*` variable or share it in chat/screenshots. The reset link expires after 60 minutes and is one-time-use.
+The schema contains customer-account and password-reset-token models for future use, but they do not provide working account flows by themselves. `RESEND_API_KEY` and `EMAIL_FROM` are needed for the separately implemented store email notifications; they do not enable customer password reset.
 
-The customer-account database migration is `20261115000200_customer_accounts_and_abandon_details`. After starting PostgreSQL, apply any pending migrations with `npx prisma migrate deploy`, then restart the app. The migration adds account/order links and consented abandoned-checkout delivery details; it does not delete existing products or orders.
+The archived PostgreSQL migration history is preserved at `prisma/postgresql/migrations` for reference. The active `prisma/migrations` directory contains the MySQL initial schema migration. Apply it only against the newly created MySQL destination using `npx prisma migrate deploy`; never point it at the PostgreSQL source.
 
 ## Checks
 
@@ -151,13 +149,23 @@ npm run test
 npm run build
 ```
 
-Prisma formatting and client generation were run after the customer-account schema changes. Typechecking, lint, tests, and the production build were not run. The Docker engine was unavailable when checking local PostgreSQL, so the new migration has not yet been applied. Start Docker Desktop, then run `docker compose up -d db` and `npx prisma migrate deploy` from this project folder.
+Previous checks on 2026-11-30 covered the then-current PostgreSQL setup. The MySQL schema now validates and client generation succeeds. The new MySQL migration has not been applied, and the data-copy has not run because no Hostinger MySQL destination is configured yet.
 
 ## Current boundaries
 
 - Keep product catalog, policies, and business contact information current in the admin before accepting orders.
 - Safepay code is present, but online payments stay unavailable until merchant credentials and webhook settings are configured.
 - The development upload directory is not production-persistent; production upload requires Cloudinary configuration.
-- Customer accounts and the account order-history page are implemented. Reset emails require a verified sender domain and configured Resend secrets.
+- Customer signup, sign-in, and password-reset flows are not implemented; `/account` provides email-and-order-reference lookup.
 - Account deletion/self-service profile editing, newsletter, and customer-submitted reviews are not implemented.
+
+## 14. Manual bank-transfer checkout
+
+For Pakistan, checkout offers Cash on Delivery and Faysal Bank transfer when bank transfer is enabled in admin Settings. Retail bank orders require the full order total in advance. Wholesale orders require 40% in advance; the remaining 60% is collected by COD at delivery. The customer places the order first, then uploads a transaction reference and a JPEG, PNG, or WebP receipt (maximum 2 MB). The screenshot is stored as private database data and is served only to an authenticated administrator. Uploading a receipt does not mark the payment as received.
+
+In admin Orders, check the transfer reference and screenshot against the bank account. **Verify payment & confirm** records the verified retail payment in full or records the wholesale 40% as `PARTIALLY_PAID`, confirms the order, and queues the existing customer confirmation email/WhatsApp delivery log. Mark the wholesale order `PAID` only after collecting the remaining COD at delivery. Admin Orders refresh every 30 seconds and show a count of submitted proofs awaiting review.
+
+Unconfirmed bank-transfer orders are cancelled after 36 hours, even if proof has been uploaded. Cancellation restores stock and keeps the order, cancellation record, and proof available to admin. For a reliable timer when nobody is browsing the site, configure the host scheduler to call `GET` or `POST /api/jobs/notifications` at least every 15 minutes with `Authorization: Bearer <CRON_SECRET>`. Configure `CRON_SECRET` in the host’s secret manager. WhatsApp delivery remains log-only until an official WhatsApp Business API provider is connected; Resend email is sent only when its server-side credentials are configured.
+
+The active schema is MySQL. The initial MySQL migration is generated from `prisma/schema.prisma`; the existing PostgreSQL migration files are archived under `prisma/postgresql/migrations`. The MySQL migration has not been applied because the new target is not configured.
 

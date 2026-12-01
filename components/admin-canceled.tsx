@@ -23,8 +23,8 @@ export default function AdminCanceled() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
+  const load = useCallback(async (showLoading = true) => {
+    if (showLoading) { setLoading(true); setError(''); }
     try {
       const response = await fetch('/api/admin/canceled-orders', { cache: 'no-store' });
       const data = await response.json();
@@ -35,7 +35,7 @@ export default function AdminCanceled() {
     } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { queueMicrotask(() => void load(false)); }, [load]);
 
   async function save(row: Canceled, followUpStatus: string, adminNotes: string) {
     setMessage('');

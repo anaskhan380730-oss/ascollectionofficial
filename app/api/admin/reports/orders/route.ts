@@ -47,6 +47,7 @@ export async function GET(request: Request) {
       paymentStatus: true,
       paidCurrency: true,
       paidAmountMinor: true,
+      advanceAmount: true,
       returnStatus: true,
       createdAt: true,
       items: { select: { productName: true, quantity: true, color: true, size: true } },

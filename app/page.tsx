@@ -1,9 +1,11 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { db } from '@/lib/db';
 import { getProductImages } from '@/lib/product-images';
+import { kidsCollectionLast } from '@/lib/category-order';
 import { money } from '@/lib/money';
 import { ProductCard } from '@/components/product-card';
-import { HeroBrandAnimation } from '@/components/hero-brand-animation';
+import { HeroStorefrontVisual } from '@/components/hero-storefront-visual';
 import { CustomerReviews } from '@/components/customer-reviews';
 import { ReelsSection } from '@/components/reels-section';
 import type { Prisma } from '@/generated/prisma/client';
@@ -12,24 +14,25 @@ import type { StorefrontProduct } from '@/lib/storefront-types';
 export const dynamic = 'force-dynamic';
 
 function productFilter(section: { key: string; productSlugs: unknown }): Prisma.ProductWhereInput {
-  if (Array.isArray(section.productSlugs) && section.productSlugs.length) return { slug: { in: section.productSlugs as string[] } };
-  if (section.key === 'featured' || section.key === 'best-sellers') return { featured: true };
-  if (section.key === 'new-arrivals') return { isNew: true };
-  if (section.key === 'offers' || section.key === 'special-offers') return { OR: [{ compareAtPrice: { not: null } }, { compareAtPriceUsdCents: { not: null } }] };
-  return { category: { slug: section.key } };
+  if (Array.isArray(section.productSlugs) && section.productSlugs.length) return { slug: { in: section.productSlugs as string[] }, category: { active: true } };
+  if (section.key === 'featured' || section.key === 'best-sellers') return { featured: true, category: { active: true } };
+  if (section.key === 'new-arrivals') return { isNew: true, category: { active: true } };
+  if (section.key === 'offers' || section.key === 'special-offers') return { OR: [{ compareAtPrice: { not: null } }, { compareAtPriceUsdCents: { not: null } }], category: { active: true } };
+  return { category: { slug: section.key, active: true } };
 }
 
 export default async function Home() {
   const [sections, categories, settings, mediaProducts, storeReels, customerReviews] = await Promise.all([
     db.siteSection.findMany({ where: { visible: true }, orderBy: { sortOrder: 'asc' } }),
-    db.category.findMany({ orderBy: { name: 'asc' } }),
+    db.category.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
     db.storeSettings.findUnique({ where: { id: 'store' } }),
-    db.product.findMany({ where: { active: true }, include: { category: true, variants: true }, orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }], take: 12 }),
+    db.product.findMany({ where: { active: true, category: { active: true } }, include: { category: true, variants: true }, orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }], take: 12 }),
     db.storeReel.findMany({ where: { active: true }, include: { product: { select: { slug: true, active: true } } }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }] }),
     db.review.findMany({ where: { approved: true, customerConsent: true }, orderBy: { createdAt: 'desc' }, take: 6, select: { id: true, author: true, rating: true, body: true, source: true, verifiedPurchase: true, screenshotConsent: true, screenshotUrl: true } }),
   ]);
   const hero = sections.find(section => section.key === 'hero');
   const productSections = sections.filter(section => section.key !== 'hero');
+  const orderedCategories = kidsCollectionLast(categories);
   const results = await Promise.all(productSections.map(section => db.product.findMany({
     where: { active: true, ...productFilter(section) },
     include: { category: true, variants: true },
@@ -50,7 +53,7 @@ export default async function Home() {
   const usdToPkrRate = Number(settings?.usdToPkrRate) || 280;
 
   return <main>
-    <section className="hero">
+    <section className="hero hero-storefront">
       <div className="hero-layout">
         <div className="hero-copy">
           <span className="eyebrow">CRAFTED FOR THE MOMENT</span>
@@ -63,18 +66,21 @@ export default async function Home() {
           </div>
           <Link className="button gold" href={hero?.buttonUrl || '/collections/new-arrivals'}>{hero?.buttonLabel || 'Explore the collection'}</Link>
           <nav className="hero-order-links" aria-label="Choose retail or wholesale shopping">
-            <Link href="/collections/trousers">Shop retail</Link>
+            <Link href="/shop">Shop all retail</Link>
             <Link href="/wholesale">Wholesale · {wholesaleMinimum}+ pieces</Link>
           </nav>
           <div className="hero-note">AS COLLECTION <i>—</i> PAKISTAN</div>
         </div>
-        <HeroBrandAnimation/>
+        <HeroStorefrontVisual/>
       </div>
     </section>
 
     <section className="section">
-      <div className="section-heading"><div><span className="eyebrow">DISCOVER YOUR EDIT</span><h2>Shop by category</h2></div><span className="heading-rule"/></div>
-      <div className="category-grid">{categories.map((category, index) => <Link key={category.id} className="category-tile" href={`/collections/${category.slug}`}><span>0{index + 1}</span><h3>{category.name}</h3><b>VIEW COLLECTION ↗</b></Link>)}</div>
+      <header className="homepage-category-heading"><span className="eyebrow">EXPLORE</span><h2>Shop by Category</h2><Link className="homepage-category-view-all" href="/shop">VIEW ALL <span aria-hidden="true">→</span></Link></header>
+      <div className="homepage-category-grid">{orderedCategories.map((category, index) => <Link key={category.id} className={`homepage-category-card${index === Math.min(2, orderedCategories.length - 1) ? ' is-featured' : ''}`} href={`/collections/${category.slug}`} aria-label={`Shop ${category.name}`}>
+  <div className="homepage-category-image">{category.imageUrl ? <Image src={category.imageUrl} alt="" fill sizes="(max-width: 760px) 50vw, 70vw" unoptimized/> : <div className="homepage-category-placeholder"><span>AS Collection</span></div>}<span className="homepage-category-overlay"/></div>
+  <div className="homepage-category-copy"><span className="homepage-category-kicker">COLLECTIONS</span><h3>{category.name}</h3><b>SHOP NOW <span aria-hidden="true">↗</span></b></div>
+</Link>)}</div>
       {!categories.length && <p className="muted">Collections are being prepared. Please check back soon.</p>}
     </section>
 

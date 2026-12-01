@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 
 type ProductOption = { id: string; name: string; active: boolean };
 type Reel = { id: string; title: string; mediaUrl: string; active: boolean; productId: string | null; product?: ProductOption | null };
+type UploadData = { error?: string | { message?: string }; message?: string; nextOffset?: number; done?: boolean; secure_url?: string; reel?: { title: string } };
 const MAX_VIDEO_BYTES = 1_000_000_000;
 
 function sendUploadRequest(url: string, method: 'POST' | 'PUT', body: XMLHttpRequestBodyInit, headers: Record<string, string>, onProgress: (loaded: number) => void) {
-  return new Promise<{ status: number; data: any }>((resolve, reject) => {
+  return new Promise<{ status: number; data: UploadData }>((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open(method, url);
     for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
@@ -15,8 +16,8 @@ function sendUploadRequest(url: string, method: 'POST' | 'PUT', body: XMLHttpReq
     request.onerror = () => reject(new Error('Network error while uploading. Check your connection and try again.'));
     request.onabort = () => reject(new Error('The video upload was interrupted.'));
     request.onload = () => {
-      let data: any = {};
-      try { data = request.responseText ? JSON.parse(request.responseText) : {}; } catch {}
+      let data: UploadData = {};
+      try { data = request.responseText ? JSON.parse(request.responseText) as UploadData : {}; } catch {}
       resolve({ status: request.status, data });
     };
     request.send(body);
@@ -32,22 +33,22 @@ export default function AdminReels() {
   const [uploadPercent, setUploadPercent] = useState(0);
   const [message, setMessage] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     try {
       const [reelResponse, productResponse] = await Promise.all([fetch('/api/admin/reels'), fetch('/api/admin/products')]);
       const [reelData, productData] = await Promise.all([reelResponse.json(), productResponse.json()]);
       if (!reelResponse.ok || !productResponse.ok) throw new Error(reelData.error || productData.error || 'Could not load video settings.');
       setReels(reelData.reels);
       setUploadMode(reelData.uploadMode);
-      setProducts(productData.map((product: any) => ({ id: product.id, name: product.name, active: product.active })));
+      setProducts(productData.map((product: ProductOption) => ({ id: product.id, name: product.name, active: product.active })));
       setMessage('');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not load video settings.');
     } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { queueMicrotask(() => void load(false)); }, [load]);
 
   async function uploadVideo(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,7 +69,7 @@ export default function AdminReels() {
       });
       const session = await startResponse.json().catch(() => ({}));
       if (!startResponse.ok) throw new Error(session.error || 'Could not start the video upload.');
-      let cloudResult: any = null;
+      let cloudResult: UploadData | null = null;
       for (let start = 0; start < file.size; start += session.chunkBytes) {
         const end = Math.min(file.size, start + session.chunkBytes);
         if (session.mode === 'cloudinary') {
@@ -90,7 +91,7 @@ export default function AdminReels() {
             'Content-Range': `bytes ${start}-${end - 1}/${file.size}`,
             'X-Unique-Upload-Id': session.uploadId,
           }, loaded => setUploadPercent(Math.floor(Math.min(file.size, start + loaded) / file.size * 100)));
-          if (result.status < 200 || result.status >= 300) throw new Error(result.data?.error?.message || result.data?.error || 'Cloudinary rejected this video chunk. Check your account upload limit.');
+          if (result.status < 200 || result.status >= 300) throw new Error(typeof result.data.error === 'string' ? result.data.error : result.data.error?.message || 'Cloudinary rejected this video chunk. Check your account upload limit.');
           if (end === file.size) cloudResult = result.data;
         } else {
           const result = await sendUploadRequest('/api/admin/reels/upload', 'PUT', file.slice(start, end), {
@@ -99,7 +100,7 @@ export default function AdminReels() {
             'X-Reel-Upload-Token': session.uploadToken,
           }, loaded => setUploadPercent(Math.floor(Math.min(file.size, start + loaded) / file.size * 100)));
           if (result.status === 409 && result.data.nextOffset === end) continue;
-          if (result.status < 200 || result.status >= 300) throw new Error(result.data.error || 'Could not save this video chunk.');
+          if (result.status < 200 || result.status >= 300) throw new Error(typeof result.data.error === 'string' ? result.data.error : result.data.error?.message || 'Could not save this video chunk.');
         }
       }
       if (session.mode === 'cloudinary' && cloudResult?.done !== true && typeof cloudResult?.secure_url !== 'string') {

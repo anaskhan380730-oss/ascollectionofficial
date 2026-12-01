@@ -4,16 +4,24 @@ import { db } from '@/lib/db';
 import { isAdmin } from '@/lib/auth';
 import { readJson } from '@/lib/customer-auth';
 import { cancelOrderInTx, OrderStateError, reopenOrderInTx } from '@/lib/order-cancel';
+import { expirePendingBankTransfers } from '@/lib/bank-transfer';
 
 export async function GET() {
   if (!await isAdmin()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  return NextResponse.json(await db.order.findMany({ include: { items: true, cancellation: true }, orderBy: { createdAt: 'desc' }, take: 100 }));
+  try {
+    await expirePendingBankTransfers();
+    const orders = await db.order.findMany({ include: { items: true, cancellation: true, paymentProof: { select: { id: true, transactionReference: true, mimeType: true, fileName: true, status: true, submittedAt: true, reviewedAt: true, reviewNote: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
+    return NextResponse.json(orders);
+  } catch (error) {
+    console.error('Admin orders load failed:', error);
+    return NextResponse.json({ error: 'Orders could not load. Check the database connection and apply the project migrations.' }, { status: 500 });
+  }
 }
 
 const schema = z.object({
   id: z.string(),
   status: z.enum(['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED']),
-  paymentStatus: z.enum(['UNPAID', 'PAID', 'FAILED', 'REFUNDED']).optional(),
+  paymentStatus: z.enum(['UNPAID', 'PARTIALLY_PAID', 'PAID', 'FAILED', 'REFUNDED']).optional(),
   paidCurrency: z.enum(['PKR', 'USD']).optional(),
   stitchingStatus: z.enum(['NOT_REQUIRED', 'NEEDS_REVIEW', 'APPROVED', 'IN_PRODUCTION', 'COMPLETE']),
   stitchingNotes: z.string().max(2000).optional(),
@@ -29,6 +37,9 @@ export async function PATCH(req: Request) {
     return await db.$transaction(async tx => {
       const current = await tx.order.findUnique({ where: { id } });
       if (!current) throw new OrderStateError('Order not found.');
+      if (current.paymentMethod === 'BANK_TRANSFER' && current.paymentStatus === 'UNPAID' && ['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(status)) {
+        throw new OrderStateError('Verify the bank transfer in the order proof panel before confirming this order.');
+      }
       if (current.status !== 'CANCELLED' && status === 'CANCELLED') {
         if (!cancellationReason || cancellationReason.length < 3) throw new OrderStateError('Enter a cancellation reason (at least 3 characters).');
         await cancelOrderInTx(tx, id, { reason: cancellationReason, canceledBy: 'ADMIN' });
@@ -39,8 +50,9 @@ export async function PATCH(req: Request) {
       const shouldRecordPaid = data.paymentStatus === 'PAID' || (current.paymentStatus === 'PAID' && data.paidCurrency !== undefined);
       const paidFields = shouldRecordPaid
         ? { paidCurrency: paymentCurrency, paidAmountMinor: paymentCurrency === 'USD' ? Math.round(current.total / (Number(current.orderCurrencyRate) || 280) * 100) : current.total }
+        : data.paymentStatus === 'PARTIALLY_PAID' ? { paidCurrency: 'PKR', paidAmountMinor: current.advanceAmount ?? current.paidAmountMinor ?? Math.round(current.total * 0.4) }
         : data.paidCurrency ? { paidCurrency: data.paidCurrency } : {};
-      const order = await tx.order.update({ where: { id }, data: { ...data, status, ...paidFields }, include: { items: true, cancellation: true } });
+      const order = await tx.order.update({ where: { id }, data: { ...data, status, ...paidFields }, include: { items: true, cancellation: true, paymentProof: { select: { id: true, transactionReference: true, mimeType: true, fileName: true, status: true, submittedAt: true, reviewedAt: true, reviewNote: true } } } });
       return NextResponse.json(order);
     });
   } catch (error) {

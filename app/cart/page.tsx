@@ -1,12 +1,21 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { useCart } from '@/components/cart-context';
+import { ColorSwatches } from '@/components/color-controls';
 import { useCurrency } from '@/components/currency-provider';
 import { isPakistan, parseInternationalCountries } from '@/lib/shipping';
 
-type PaymentMethod = 'COD' | 'CARD';
+type PaymentMethod = 'COD' | 'CARD' | 'BANK_TRANSFER';
+type CheckoutSettings = {
+  codEnabled: boolean; bankTransferEnabled: boolean; bankName: string; bankAccountTitle: string; bankIban: string;
+  cardPaymentsEnabled: boolean; cardPaymentEnvironment?: 'sandbox' | 'production'; deliveryFee: number;
+  freeDeliveryThreshold: number; wholesaleMinimum: number; internationalShippingEnabled: boolean;
+  internationalCountries: string; internationalDeliveryDays: string; internationalDeliveryFeeUsdCents?: number | null;
+};
+type TransferInfo = { advanceAmount: number; remainingAmount: number; bank: { name: string; accountTitle: string; iban: string } };
 type Quote = {
   subtotal: number;
   discount: number;
@@ -14,6 +23,10 @@ type Quote = {
   total: number;
   couponApplied?: boolean;
   couponMessage?: string;
+  wholesaleMinimumMet?: boolean;
+  wholesaleQuantityRemaining?: number;
+  wholesaleRequirements?: { productId: string; productName: string; minimum: number; quantity: number; remaining: number }[];
+  wholesaleSignature?: string;
 };
 
 function checkoutSessionKey() {
@@ -40,33 +53,63 @@ export default function CartPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
   const [error, setError] = useState('');
   const [order, setOrder] = useState('');
+  const [completedPaymentMethod, setCompletedPaymentMethod] = useState<PaymentMethod>('COD');
+  const [transferInfo, setTransferInfo] = useState<TransferInfo | null>(null);
+  const [proofToken, setProofToken] = useState('');
+  const [transferReference, setTransferReference] = useState('');
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofBusy, setProofBusy] = useState(false);
+  const [proofMessage, setProofMessage] = useState('');
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
   const [completedType, setCompletedType] = useState<'RETAIL' | 'WHOLESALE'>('RETAIL');
   const [whatsApp, setWhatsApp] = useState('');
   const [busy, setBusy] = useState(false);
   const [saveNote, setSaveNote] = useState('');
-  const [settings, setSettings] = useState<any>({
-    codEnabled: true, cardPaymentsEnabled: false, deliveryFee: 250, freeDeliveryThreshold: 10000,
+  const [settings, setSettings] = useState<CheckoutSettings>({
+    codEnabled: true, bankTransferEnabled: true, bankName: 'Faysal Bank', bankAccountTitle: 'Muhammad Anas', bankIban: 'PK49FAYS3504704000005507', cardPaymentsEnabled: false, deliveryFee: 250, freeDeliveryThreshold: 10000,
     wholesaleMinimum: 50, internationalShippingEnabled: false, internationalCountries: '', internationalDeliveryDays: '12–15 days',
   });
   const { formatPrice } = useCurrency();
   const [quote, setQuote] = useState<Quote>({ subtotal: 0, discount: 0, shipping: 0, total: 0 });
   const requestKey = useRef('');
+  const proofTokenRef = useRef('');
   const sessionKey = useRef('');
   const wholesaleQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const isWholesale = items.length > 0 && purchaseType === 'WHOLESALE';
   const wholesaleMinimum = Number(settings.wholesaleMinimum) || 50;
-  const minimumRemaining = Math.max(0, wholesaleMinimum - wholesaleQuantity);
+  const wholesaleSignature = JSON.stringify(items.filter(item => item.purchaseType === 'WHOLESALE').map(item => [item.productId, item.quantity]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+  const quoteIsCurrent = quote.wholesaleSignature === wholesaleSignature;
+  const localWholesaleRequirements = new Map<string, { name: string; minimum: number; quantity: number }>();
+  for (const item of items.filter(item => item.purchaseType === 'WHOLESALE')) {
+    const current = localWholesaleRequirements.get(item.productId);
+    localWholesaleRequirements.set(item.productId, { name: item.name, minimum: item.wholesaleMinimum ?? wholesaleMinimum, quantity: (current?.quantity || 0) + item.quantity });
+  }
+  const minimumRemaining = quoteIsCurrent && quote.wholesaleQuantityRemaining !== undefined
+    ? quote.wholesaleQuantityRemaining
+    : [...localWholesaleRequirements.values()].reduce((sum, item) => sum + Math.max(0, item.minimum - item.quantity), 0);
   const internationalCountries = settings.internationalShippingEnabled ? parseInternationalCountries(settings.internationalCountries) : [];
   const isInternational = !isPakistan(country);
   const internationalCheckoutReady = settings.internationalShippingEnabled && settings.cardPaymentsEnabled && settings.cardPaymentEnvironment === 'production' && Number.isInteger(settings.internationalDeliveryFeeUsdCents);
 
   useEffect(() => {
     sessionKey.current = checkoutSessionKey();
-    fetch('/api/settings').then(response => response.json()).then(setSettings).catch(() => {});
+    fetch('/api/settings').then(async response => {
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || typeof data !== 'object' || typeof data.bankTransferEnabled !== 'boolean') {
+        throw new Error('Store payment settings could not be loaded.');
+      }
+      setSettings(current => ({ ...current, ...data }));
+      setSettingsReady(true);
+      setSettingsError('');
+    }).catch(() => {
+      setSettingsReady(false);
+      setSettingsError('Advance payment is unavailable because store payment settings could not be loaded.');
+    });
   }, []);
 
   useEffect(() => {
-    if (!items.length) { setQuote({ subtotal: 0, discount: 0, shipping: 0, total: 0 }); setError(''); return; }
+    if (!items.length) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -79,7 +122,7 @@ export default function CartPage() {
           }),
         });
         const data = await response.json();
-        if (response.ok) { setQuote(data); setError(''); }
+        if (response.ok) { setQuote({ ...data, wholesaleSignature: JSON.stringify(items.filter(item => item.purchaseType === 'WHOLESALE').map(item => [item.productId, item.quantity]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))) }); setError(''); }
         else setError(data.error);
       } catch {
         if (!controller.signal.aborted) setError('Could not refresh basket pricing.');
@@ -130,11 +173,13 @@ export default function CartPage() {
     setBusy(true);
     setError('');
     if (!requestKey.current) requestKey.current = crypto.randomUUID();
+    if (paymentMethod === 'BANK_TRANSFER' && !proofTokenRef.current) proofTokenRef.current = crypto.randomUUID();
     try {
       const response = await fetch('/api/checkout', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           idempotencyKey: requestKey.current,
+          ...(paymentMethod === 'BANK_TRANSFER' ? { proofToken: proofTokenRef.current } : {}),
           sessionKey: sessionKey.current || undefined,
           customerName: name, email, phone, address, city, country,
           paymentMethod, purchaseType,
@@ -155,9 +200,12 @@ export default function CartPage() {
         throw new Error('Safepay did not confirm the checkout session. Please try again.');
       }
       setOrder(data.orderNumber);
+      setCompletedPaymentMethod(paymentMethod);
+      if (paymentMethod === 'BANK_TRANSFER') { setTransferInfo(data); setProofToken(data.proofToken); }
       setCompletedType(purchaseType);
       setWhatsApp(data.whatsappUrl || '');
       requestKey.current = '';
+      proofTokenRef.current = '';
       try { sessionStorage.removeItem('as-checkout-session'); } catch {}
       clear();
     } catch (failure) {
@@ -167,11 +215,26 @@ export default function CartPage() {
     }
   }
 
+  async function uploadProof(event: React.FormEvent) {
+    event.preventDefault();
+    if (!proofFile) { setProofMessage('Choose your payment screenshot first.'); return; }
+    setProofBusy(true); setProofMessage('');
+    const form = new FormData();
+    form.set('orderNumber', order); form.set('proofToken', proofToken); form.set('transactionReference', transferReference); form.set('file', proofFile);
+    try {
+      const response = await fetch('/api/checkout/proof', { method: 'POST', body: form });
+      const data = await response.json();
+      setProofMessage(response.ok ? data.message : data.error || 'Could not submit payment proof.');
+    } catch { setProofMessage('Could not reach the payment proof service.'); }
+    finally { setProofBusy(false); }
+  }
+
   if (order) {
     return <main className="page-wrap order-success">
       <span className="eyebrow">ORDER RECEIVED · {completedType}</span>
       <h1>Thank you for choosing AS Collection.</h1>
-      <p>Your order reference is <strong>{order}</strong>. {paymentMethod === 'CARD' ? 'Your card payment has been confirmed.' : 'Payment is due on delivery.'} Our team will review your order details.</p>
+      <p>Your order reference is <strong>{order}</strong>. {completedPaymentMethod === 'CARD' ? 'Your card payment has been confirmed.' : completedPaymentMethod === 'BANK_TRANSFER' ? 'Transfer the advance below and submit the receipt for manual verification.' : 'Payment is due on delivery.'} Our team will review your order details.</p>
+      {transferInfo && <section className="admin-card"><h2>{transferInfo.bank.name} · Bank transfer</h2><p><strong>Amount to transfer: PKR {Number(transferInfo.advanceAmount).toLocaleString('en-PK')}</strong>{completedType === 'WHOLESALE' && <><br/>Remaining PKR {Number(transferInfo.remainingAmount).toLocaleString('en-PK')} is due by COD on delivery.</>}</p><p>Account title: <strong>{transferInfo.bank.accountTitle}</strong><br/>IBAN: <strong>{transferInfo.bank.iban}</strong><br/>Transfer reference: <strong>{order}</strong></p><p>Order expires 36 hours after it was placed, even if a screenshot is submitted. Admin must verify the payment before confirmation.</p><form onSubmit={uploadProof}><label className="field-label">Bank transaction reference<input required minLength={3} maxLength={120} value={transferReference} onChange={e=>setTransferReference(e.target.value)}/></label><label className="field-label">Payment screenshot (JPEG, PNG, WebP · max 2 MB)<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setProofFile(e.target.files?.[0]||null)}/></label><button className="button dark" disabled={proofBusy}>{proofBusy?'Submitting…':'Submit payment proof'}</button>{proofMessage&&<p className="small-note">{proofMessage}</p>}</form></section>}
       {whatsApp && <p><a className="button gold" href={whatsApp} target="_blank" rel="noopener noreferrer">Share order in WhatsApp</a><small className="whatsapp-note">WhatsApp opens with your order details. Please press Send in WhatsApp.</small></p>}
       <Link className="button dark" href="/">Continue shopping</Link>
       <p><Link className="text-link" href="/account">Track or cancel this order</Link></p>
@@ -201,17 +264,17 @@ export default function CartPage() {
           </div>
           {items.map(item => (
             <article className="cart-line" key={item.key}>
-              <div className="cart-thumb">{item.image ? <img src={item.image} alt=""/> : <span>AS</span>}</div>
+              <div className="cart-thumb">{item.image ? <Image src={item.image} alt="" width={160} height={200} unoptimized/> : <span>AS</span>}</div>
               <div className="cart-info">
                 <Link href={`/product/${item.slug}`}><h3>{item.name}</h3></Link>
-                <p>{[item.color, item.size, item.fitting === 'CUSTOM' ? 'Custom fit' : null].filter(Boolean).join(' · ')}</p>
+                <div className="cart-variant-details">{item.color && <ColorSwatches colors={[item.color]} compact/>}{[item.size, item.fitting === 'CUSTOM' ? 'Custom fit' : null].filter(Boolean).join(' · ')}</div>
                 <label>Qty <input type="number" min="1" max={isWholesale ? '10000' : '20'} value={item.quantity} onChange={event => quantity(item.key, Number(event.target.value))}/></label>
                 <button className="remove-link" type="button" onClick={() => remove(item.key)}>Remove</button>
               </div>
               <strong>{formatPrice(item.price * item.quantity, item.usdPriceCents == null ? null : item.usdPriceCents * item.quantity)}</strong>
             </article>
           ))}
-          {isWholesale && <div className={minimumRemaining ? 'minimum-note' : 'success-note'}>{minimumRemaining ? `Add ${minimumRemaining} more piece${minimumRemaining === 1 ? '' : 's'} to reach the ${wholesaleMinimum}-piece wholesale minimum.` : `${wholesaleMinimum}-piece wholesale minimum reached.`}</div>}
+          {isWholesale && <div className={minimumRemaining ? 'minimum-note' : 'success-note'}>{quoteIsCurrent && quote.wholesaleRequirements?.length ? <ul>{quote.wholesaleRequirements.map(requirement => <li key={requirement.productId}>{requirement.productName}: {requirement.quantity} / {requirement.minimum} pieces{requirement.remaining ? ` · add ${requirement.remaining}` : ' · minimum reached'}</li>)}</ul> : minimumRemaining ? `Add ${minimumRemaining} more piece${minimumRemaining === 1 ? '' : 's'} to meet the minimum for each product.` : 'Each product meets its wholesale minimum.'}</div>}
           <div className="totals">
             <p><span>Subtotal</span><strong>{formatPrice(quote.subtotal)}</strong></p>
             {quote.discount > 0 && <p><span>Discount</span><strong>−{formatPrice(quote.discount)}</strong></p>}
@@ -242,17 +305,20 @@ export default function CartPage() {
           <fieldset className="payment-options">
             <legend>Payment method</legend>
             {!isInternational && <label><input type="radio" name="paymentMethod" value="COD" checked={paymentMethod === 'COD'} onChange={() => setPaymentMethod('COD')} disabled={!settings.codEnabled}/> Cash on Delivery <span>Pay when your order arrives</span></label>}
+            {!isInternational && <label><input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={paymentMethod === 'BANK_TRANSFER'} onChange={() => setPaymentMethod('BANK_TRANSFER')} disabled={!settingsReady || !settings.bankTransferEnabled}/> Bank transfer <span>{!settingsReady ? 'Temporarily unavailable' : !settings.bankTransferEnabled ? 'Currently disabled' : isWholesale ? '40% advance · remaining 60% COD at delivery' : 'Full advance payment'}</span></label>}
             {(settings.cardPaymentsEnabled || isInternational) && <label><input type="radio" name="paymentMethod" value="CARD" checked={paymentMethod === 'CARD'} onChange={() => setPaymentMethod('CARD')} disabled={!settings.cardPaymentsEnabled}/> Card payment <span>{settings.cardPaymentsEnabled ? '5% card discount' : 'Unavailable until configured'}</span></label>}
           </fieldset>
+          {settingsError && !isInternational && <p className="error-note">{settingsError}</p>}
+          {paymentMethod === 'BANK_TRANSFER' && <p className="small-note">After placing your order, the bank account and exact advance amount will appear. This option is for Pakistan only. The 36-hour order timer starts when you place the order.</p>}
 
           {!isWholesale && <label className="field-label">Coupon code<input value={coupon} onChange={event => setCoupon(event.target.value.toUpperCase())} onBlur={() => setCoupon(value => value.trim())}/></label>}
           {quote.couponMessage && <p className={quote.couponApplied ? 'success-note' : 'error-note'}>{quote.couponMessage}</p>}
           {isInternational && !internationalCheckoutReady && <p className="error-note">International checkout is not ready yet.</p>}
           {paymentMethod === 'COD' && !settings.codEnabled && <p className="error-note">Cash on Delivery is currently unavailable.</p>}
-          {error && <p className="error-note">{error}</p>}
+          {items.length > 0 && error && <p className="error-note">{error}</p>}
 
-          <button className="button dark wide" disabled={busy || (paymentMethod === 'COD' && (!settings.codEnabled || isInternational)) || (paymentMethod === 'CARD' && !settings.cardPaymentsEnabled) || (isInternational && !internationalCheckoutReady) || (isWholesale && minimumRemaining > 0)}>
-            {busy ? (paymentMethod === 'CARD' ? 'Opening card checkout…' : 'Placing order…') : isWholesale && minimumRemaining > 0 ? `Add ${minimumRemaining} more pieces` : paymentMethod === 'CARD' ? 'Pay by card · 5% off' : 'Place Cash on Delivery order'}
+          <button className="button dark wide" disabled={busy || (paymentMethod === 'COD' && (!settings.codEnabled || isInternational)) || (paymentMethod === 'BANK_TRANSFER' && (!settings.bankTransferEnabled || isInternational)) || (paymentMethod === 'CARD' && !settings.cardPaymentsEnabled) || (isInternational && !internationalCheckoutReady) || (isWholesale && (!quoteIsCurrent || quote.wholesaleMinimumMet !== true))}>
+            {busy ? (paymentMethod === 'CARD' ? 'Opening card checkout…' : 'Placing order…') : isWholesale && minimumRemaining > 0 ? `Add ${minimumRemaining} more pieces` : paymentMethod === 'CARD' ? 'Pay by card · 5% off' : paymentMethod === 'BANK_TRANSFER' ? 'Place bank transfer order' : 'Place Cash on Delivery order'}
           </button>
           <p className="checkout-policy-links">By placing an order you agree to our <Link href="/policies/terms">Terms</Link>, <Link href="/policies/shipping">Shipping</Link>, <Link href="/policies/returns">Returns</Link>, and <Link href="/policies/privacy">Privacy</Link>.</p>
           <small>No account required. Prices and stock are checked again when you place the order.</small>

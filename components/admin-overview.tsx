@@ -24,7 +24,7 @@ type ReportOrder = {
   orderCurrency: 'PKR' | 'USD'; orderCurrencySubtotal: number; orderCurrencyShipping: number;
   orderCurrencyDiscount: number; orderCurrencyTotal: number; subtotal: number; shipping: number;
   discount: number; total: number; status: string; paymentMethod: string; paymentStatus: string;
-  paidCurrency: 'PKR' | 'USD' | null; paidAmountMinor: number | null; returnStatus: string;
+  paidCurrency: 'PKR' | 'USD' | null; paidAmountMinor: number | null; advanceAmount: number | null; returnStatus: string;
   createdAt: string; items: { productName: string; quantity: number; color: string | null; size: string | null }[];
 };
 type SalesReport = { start: string; end: string; timeZone: string; orders: ReportOrder[] };
@@ -61,8 +61,8 @@ function amount(value: number, currency: 'PKR' | 'USD') {
 function reportSummary(orders: ReportOrder[]) {
   const active = orders.filter(order => order.status !== 'CANCELLED');
   const sum = (rows: ReportOrder[], getValue: (order: ReportOrder) => number) => rows.reduce((total, order) => total + getValue(order), 0);
-  const paid = orders.filter(order => order.paymentStatus === 'PAID' && order.paidCurrency && order.paidAmountMinor !== null);
-  const pendingCod = active.filter(order => order.paymentMethod === 'COD' && order.paymentStatus === 'UNPAID' && !['RECEIVED', 'REFUNDED'].includes(order.returnStatus));
+  const paid = orders.filter(order => ['PAID', 'PARTIALLY_PAID'].includes(order.paymentStatus) && order.paidCurrency && order.paidAmountMinor !== null);
+  const pendingCod = active.filter(order => (order.paymentMethod === 'COD' && order.paymentStatus === 'UNPAID' || order.paymentMethod === 'BANK_TRANSFER' && order.paymentStatus === 'PARTIALLY_PAID') && !['RECEIVED', 'REFUNDED'].includes(order.returnStatus));
   const returns = orders.filter(order => order.returnStatus !== 'NONE');
   return {
     count: orders.length,
@@ -76,7 +76,7 @@ function reportSummary(orders: ReportOrder[]) {
     orderUsd: sum(active.filter(order => order.orderCurrency === 'USD'), order => order.orderCurrencyTotal),
     deliveryPkr: sum(active.filter(order => order.orderCurrency === 'PKR'), order => order.orderCurrencyShipping),
     deliveryUsd: sum(active.filter(order => order.orderCurrency === 'USD'), order => order.orderCurrencyShipping),
-    codPkr: sum(pendingCod.filter(order => order.orderCurrency === 'PKR'), order => order.orderCurrencyTotal),
+    codPkr: sum(pendingCod.filter(order => order.orderCurrency === 'PKR'), order => order.paymentStatus === 'PARTIALLY_PAID' ? Math.max(0, order.total - (order.paidAmountMinor || order.advanceAmount || 0)) : order.orderCurrencyTotal),
     codUsd: sum(pendingCod.filter(order => order.orderCurrency === 'USD'), order => order.orderCurrencyTotal),
   };
 }

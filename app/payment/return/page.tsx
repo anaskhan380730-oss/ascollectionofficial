@@ -17,6 +17,8 @@ export default function PaymentReturnPage() {
 
   useEffect(() => { clearRef.current = clear; }, [clear]);
   useEffect(() => {
+    let cancelled = false;
+    const beginPaymentCheck = () => {
     const params = new URLSearchParams(window.location.search);
     const order = params.get('orderNumber') || '';
     const paymentTracker = params.get('tracker') || params.get('beacon') || '';
@@ -27,7 +29,6 @@ export default function PaymentReturnPage() {
       setMessage('We could not find the Safepay payment reference. Please contact the store before placing the order again.');
       return;
     }
-    let cancelled = false;
     fetch('/api/payments/confirm', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ orderNumber: order, tracker: paymentTracker }),
@@ -48,6 +49,8 @@ export default function PaymentReturnPage() {
     }).catch(() => {
       if (!cancelled) { setResult('pending'); setMessage('Payment confirmation is taking longer than usual. Check again in a moment.'); }
     });
+    };
+    queueMicrotask(beginPaymentCheck);
     return () => { cancelled = true; };
   }, []);
 

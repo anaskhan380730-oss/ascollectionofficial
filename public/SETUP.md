@@ -1,6 +1,6 @@
 # AS Collection: Windows setup and operations
 
-This project is a Next.js 16 App Router application with TypeScript, Prisma 7, and PostgreSQL. Use Node.js 22.12+ or 24.x for Prisma 7, Docker Desktop for local PostgreSQL, and VS Code. The project’s `.nvmrc` selects Node 22.12.0.
+This is a Next.js 16 App Router project with TypeScript, Prisma 7, MySQL, and VS Code. Use Node.js 22.12+ or 24.x for Prisma 7. The .nvmrc selects Node 22.12.0.
 
 ## 1. Open the project
 
@@ -16,17 +16,11 @@ npm install
 
 If registry DNS fails, inspect it with `Resolve-DnsName registry.npmjs.org` and check your Windows network or approved proxy settings. Then run `npm install` again once the registry is reachable. Do not use `npm ci` before the lockfile exists.
 
-## 2. Start PostgreSQL
+## 2. Configure MySQL
 
-Start Docker Desktop, then run from the project folder:
+Install or use a MySQL 8-compatible database. Hostinger shared hosting provides MySQL; the website runtime still needs a plan that supports Node.js applications. Put the MySQL connection string in the private `.env` as `DATABASE_URL="mysql://USER:PASSWORD@HOST:3306/DATABASE"`. Do not commit or share database credentials.
 
-```powershell
-docker compose up -d db
-docker compose ps
-```
-
-The local database is PostgreSQL 16 and persists in the `ascollection_data` Docker volume. The local connection string is already in `.env.example`.
-
+This project no longer needs Docker to run the website or its database. The former local PostgreSQL Docker volume is kept on the machine as an untouched legacy copy; `docker-compose.yml` is removed and no `docker compose down -v` command is needed.
 ## 3. Configure environment variables
 
 ```powershell
@@ -46,12 +40,11 @@ Copy that output into `AUTH_SECRET`. Keep `.env` private; it is ignored by Git. 
 
 ```powershell
 npx prisma generate
-npx prisma migrate dev --name init
+npm run db:migrate:deploy
 npm run db:seed
 ```
 
-The seed creates the four clothing categories, measurement templates, homepage sections, store settings, and the initial admin user. It does not create sample products or fake stock. The first migration is generated locally from `prisma/schema.prisma`; after reviewing it, commit `prisma/migrations/` so other environments can use the same schema history.
-
+Run the seed only for a new empty store. When moving existing PostgreSQL data, apply the MySQL schema and use the one-time copy steps in section 12; do not seed after copying existing records.
 ## 5. Run the website
 
 ```powershell
@@ -110,20 +103,24 @@ Free shipping can be activated as a code or an automatic promotion. Checkout rec
 
 Card payments are deliberately unavailable. Checkout supports Cash on Delivery only; it does not simulate a card charge or mark an order paid from a return page. The adapter contract is in `lib/payments/provider.ts`; it defines checkout-session creation and signed webhook verification, with no provider wired. To activate cards, choose a gateway available for the merchant’s country and account, implement that contract using the gateway’s official API/SDK, verify signed provider webhooks, make webhook processing idempotent, and only then allow the payment method in checkout. Keep API secrets in the hosting secret manager. No gateway credentials or merchant account were supplied, so there is no configured card provider or callback URL to document as active.
 
-## 12. Deploy
+## 12. Deploy to Hostinger
 
-Use a Node.js 22/24 hosting environment, managed PostgreSQL, and Cloudinary (or implement another persistent object-storage adapter). Set `DATABASE_URL`, `AUTH_SECRET`, `ADMIN_EMAIL`, and image-provider secrets in the host’s secret manager. Provision the database and run:
+Create a new MySQL database in Hostinger. Set both `DATABASE_URL` and `MYSQL_DATABASE_URL` to this new MySQL database while applying its schema and copying data. Set `POSTGRES_DATABASE_URL` to the existing PostgreSQL source for the one-time copy. Also configure `AUTH_SECRET`, `ADMIN_EMAIL`, and image/payment provider secrets privately.
+
+For existing PostgreSQL data, initialize the new MySQL schema, then run the one-time copy while both source and destination URLs are configured privately:
 
 ```powershell
 npm ci
 npx prisma generate
-npx prisma migrate deploy
+npm run db:migrate:deploy
+npm run db:copy:postgres-to-mysql
 npm run build
 npm start
 ```
 
-Run `npm run db:seed` once during initial provisioning to create the administrator and default content. Do not rerun seed with an initial admin email if you intend to change that user’s password; the seed creates the password only on first creation. For production, enable HTTPS, database backups, error monitoring, and an appropriate rate limit/WAF for login and checkout endpoints. Keep `.env` out of source control.
+Set `POSTGRES_DATABASE_URL` to the existing PostgreSQL source and `MYSQL_DATABASE_URL` to the new MySQL destination in private `.env` for the copy command. The copy utility reads PostgreSQL only, refuses a non-empty target unless `--resume` is explicitly supplied, and verifies row counts. Review its counts before opening the app on the new MySQL database. The source database and Docker volume are not deleted. Keep an independent backup before production cutover.
 
+Run `npm run db:seed` only when provisioning a genuinely empty store; it is not needed after copying existing data. Enable HTTPS, backups, error monitoring, and an appropriate rate limit/WAF for login and checkout endpoints. Keep `.env` out of source control.
 ## Checks
 
 ```powershell
