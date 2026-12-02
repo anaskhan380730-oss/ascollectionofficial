@@ -41,6 +41,7 @@
   ],
   "exclude": [
     "node_modules",
-    "generated"
+    "generated",
+    "scripts/copy-postgres-to-mysql.ts"
   ]
 }
