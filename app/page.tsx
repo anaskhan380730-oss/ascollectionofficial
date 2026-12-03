@@ -71,32 +71,32 @@ export default async function Home() {
           </nav>
           <div className="hero-note">AS COLLECTION <i>—</i> PAKISTAN</div>
         </div>
-        <HeroStorefrontVisual/>
+        <HeroStorefrontVisual />
       </div>
     </section>
 
     <section className="section">
       <header className="homepage-category-heading"><span className="eyebrow">EXPLORE</span><h2>Shop by Category</h2><Link className="homepage-category-view-all" href="/shop">VIEW ALL <span aria-hidden="true">→</span></Link></header>
       <div className="homepage-category-grid">{orderedCategories.map((category, index) => <Link key={category.id} className={`homepage-category-card${index === Math.min(2, orderedCategories.length - 1) ? ' is-featured' : ''}`} href={`/collections/${category.slug}`} aria-label={`Shop ${category.name}`}>
-  <div className="homepage-category-image">{category.imageUrl ? <Image src={category.imageUrl} alt="" fill sizes="(max-width: 760px) 50vw, 70vw" unoptimized/> : <div className="homepage-category-placeholder"><span>AS Collection</span></div>}<span className="homepage-category-overlay"/></div>
-  <div className="homepage-category-copy"><span className="homepage-category-kicker">COLLECTIONS</span><h3>{category.name}</h3><b>SHOP NOW <span aria-hidden="true">↗</span></b></div>
-</Link>)}</div>
+        <div className="homepage-category-image">{category.imageUrl ? <Image src={category.imageUrl} alt="" fill sizes="(max-width: 760px) 50vw, 70vw" unoptimized /> : <div className="homepage-category-placeholder"><span>AS Collection</span></div>}<span className="homepage-category-overlay" /></div>
+        <div className="homepage-category-copy"><span className="homepage-category-kicker">COLLECTIONS</span><h3>{category.name}</h3><b>SHOP NOW <span aria-hidden="true">↗</span></b></div>
+      </Link>)}</div>
       {!categories.length && <p className="muted">Collections are being prepared. Please check back soon.</p>}
     </section>
 
     {productSections.map((section, index) => <section className="section" key={section.id}>
       <div className="section-heading"><div><span className="eyebrow">AS COLLECTION</span><h2>{section.title}</h2></div><Link className="text-link" href={section.buttonUrl || `/collections/${section.key}`}>{section.buttonLabel || 'View all'} ↗</Link></div>
       {section.subtitle && <p className="section-intro">{section.subtitle}</p>}
-      <ProductGrid products={results[index]}/>
+      <ProductGrid products={results[index]} />
     </section>)}
 
     <section className="brand-story" id="about"><span className="eyebrow">A NOTE FROM {settings?.storeName || 'AS COLLECTION'}</span><h2>Tradition, with room to be yourself.</h2><p>Thoughtful fits. Beautiful details. Pieces that feel like you.</p><p>Made for Pakistan, with delivery and order support from our team.</p></section>
-    <CustomerReviews reviews={customerReviews}/>
-    <ReelsSection items={[...reels, ...media.map(item => ({ ...item, id: item.slug }))].slice(0, 12)}/>
+    <CustomerReviews reviews={customerReviews} />
+    <ReelsSection items={[...reels, ...media.map(item => ({ ...item, id: item.slug }))].slice(0, 12)} />
   </main>;
 }
 
 function ProductGrid({ products }: { products: StorefrontProduct[] }) {
   if (!products.length) return <div className="empty-state"><h3>A considered collection is on its way.</h3><p>Products will appear here once the collection is ready.</p></div>;
-  return <div className="product-grid">{products.map(product => <ProductCard key={product.id} product={product}/>)}</div>;
+  return <div className="product-grid">{products.map(product => <ProductCard key={product.id} product={product} />)}</div>;
 }
