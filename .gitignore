@@ -8,3 +8,10 @@ out
 !.env.example
 coverage
 public/uploads
+!public/uploads/
+public/uploads/*
+!public/uploads/categories/
+public/uploads/categories/*
+!public/uploads/categories/*.jpg
+!public/uploads/categories/*.png
+!public/uploads/categories/*.webp
