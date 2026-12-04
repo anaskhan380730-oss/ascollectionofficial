@@ -10,6 +10,7 @@ const schema = z.object({
   purchaseType: z.enum(['RETAIL', 'WHOLESALE']).default('RETAIL'),
   paymentMethod: z.enum(['COD', 'CARD', 'BANK_TRANSFER']).default('COD'),
   country: z.string().trim().min(2).max(100).default('Pakistan'),
+  displayCurrency: z.enum(['PKR', 'USD']).optional(),
   coupon: z.string().max(40).optional(),
   items: z.array(z.object({
     productId: z.string(),
@@ -39,13 +40,15 @@ export async function POST(req: Request) {
   const settings = await db.storeSettings.upsert({ where: { id: 'store' }, update: {}, create: { id: 'store' } });
   const shippingError = internationalShippingError(input.country, settings);
   if (shippingError) return NextResponse.json({ error: shippingError }, { status: 400 });
-  if (!isPakistan(input.country) && input.paymentMethod !== 'CARD') {
-    return NextResponse.json({ error: 'International orders require card payment. Cash on Delivery is only available in Pakistan.' }, { status: 400 });
+  const domesticOrder = isPakistan(input.country);
+  const currency: DisplayCurrency = input.displayCurrency ?? (settings.displayCurrency === 'USD' ? 'USD' : 'PKR');
+  if (input.paymentMethod === 'COD' && (!domesticOrder || currency === 'USD')) {
+    return NextResponse.json({ error: 'Cash on Delivery is only available for Pakistan orders displayed in PKR.' }, { status: 400 });
   }
-  if (input.paymentMethod === 'BANK_TRANSFER' && (!isPakistan(input.country) || !settings.bankTransferEnabled)) {
-    return NextResponse.json({ error: 'Bank transfer is available only for enabled Pakistan orders.' }, { status: 400 });
+  if (input.paymentMethod === 'BANK_TRANSFER' && !settings.bankTransferEnabled) {
+    return NextResponse.json({ error: 'Bank transfer is currently unavailable.' }, { status: 400 });
   }
-  if (!isPakistan(input.country) && (!gateway.cardPaymentsEnabled || gateway.cardPaymentEnvironment !== 'production')) {
+  if (!domesticOrder && input.paymentMethod === 'CARD' && (!gateway.cardPaymentsEnabled || gateway.cardPaymentEnvironment !== 'production')) {
     return NextResponse.json({ error: 'International checkout is unavailable until the live card gateway is approved and configured.' }, { status: 503 });
   }
   if (input.paymentMethod === 'CARD' && !gateway.cardPaymentsEnabled) {
@@ -79,7 +82,6 @@ export async function POST(req: Request) {
   const wholesalePrice = settings.wholesalePrice ?? 1000;
   const wholesaleMinimum = settings.wholesaleMinimum ?? 50;
   const wholesaleDeliveryFee = settings.wholesaleDeliveryFee ?? 850;
-  const currency: DisplayCurrency = settings.displayCurrency === 'USD' ? 'USD' : 'PKR';
   const exchangeRate = Number(settings.usdToPkrRate) || 280;
   const deliveryFeePkr = isPakistan(input.country)
     ? priceInPkr(settings.deliveryFee, currency, exchangeRate, settings.deliveryFeeUsdCents)

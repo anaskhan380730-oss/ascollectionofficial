@@ -70,7 +70,7 @@ export default function CartPage() {
     codEnabled: true, bankTransferEnabled: true, bankName: 'Faysal Bank', bankAccountTitle: 'Muhammad Anas', bankIban: 'PK49FAYS3504704000005507', cardPaymentsEnabled: false, deliveryFee: 250, freeDeliveryThreshold: 10000,
     wholesaleMinimum: 50, internationalShippingEnabled: false, internationalCountries: '', internationalDeliveryDays: '12–15 days',
   });
-  const { formatPrice } = useCurrency();
+  const { formatPrice, currency } = useCurrency();
   const [quote, setQuote] = useState<Quote>({ subtotal: 0, discount: 0, shipping: 0, total: 0 });
   const requestKey = useRef('');
   const proofTokenRef = useRef('');
@@ -90,7 +90,16 @@ export default function CartPage() {
     : [...localWholesaleRequirements.values()].reduce((sum, item) => sum + Math.max(0, item.minimum - item.quantity), 0);
   const internationalCountries = settings.internationalShippingEnabled ? parseInternationalCountries(settings.internationalCountries) : [];
   const isInternational = !isPakistan(country);
-  const internationalCheckoutReady = settings.internationalShippingEnabled && settings.cardPaymentsEnabled && settings.cardPaymentEnvironment === 'production' && Number.isInteger(settings.internationalDeliveryFeeUsdCents);
+  const internationalCardReady = settings.cardPaymentsEnabled && settings.cardPaymentEnvironment === 'production';
+  const internationalCheckoutReady = settings.internationalShippingEnabled && Number.isInteger(settings.internationalDeliveryFeeUsdCents) && (settings.bankTransferEnabled || internationalCardReady);
+
+  useEffect(() => {
+    if ((isInternational || currency === 'USD' || !settings.codEnabled) && paymentMethod === 'COD') {
+      setPaymentMethod(settings.bankTransferEnabled ? 'BANK_TRANSFER' : 'CARD');
+    } else if (!isInternational && currency === 'PKR' && paymentMethod === 'CARD' && !settings.cardPaymentsEnabled && settings.codEnabled) {
+      setPaymentMethod('COD');
+    }
+  }, [country, currency, paymentMethod, settings.bankTransferEnabled, settings.cardPaymentsEnabled, settings.codEnabled]);
 
   useEffect(() => {
     sessionKey.current = checkoutSessionKey();
@@ -116,7 +125,7 @@ export default function CartPage() {
         const response = await fetch('/api/checkout/quote', {
           method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
           body: JSON.stringify({
-            purchaseType, paymentMethod, country,
+            purchaseType, paymentMethod, country, displayCurrency: currency,
             coupon: !isWholesale ? coupon.trim() || undefined : undefined,
             items: items.map(item => ({ productId: item.productId, variantId: item.variantId, quantity: item.quantity, color: item.color, size: item.size })),
           }),
@@ -129,7 +138,7 @@ export default function CartPage() {
       }
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [items, coupon, purchaseType, isWholesale, paymentMethod, country]);
+  }, [items, coupon, purchaseType, isWholesale, paymentMethod, country, currency]);
 
   useEffect(() => {
     if (!items.length || !sessionKey.current) return;
@@ -182,7 +191,7 @@ export default function CartPage() {
           ...(paymentMethod === 'BANK_TRANSFER' ? { proofToken: proofTokenRef.current } : {}),
           sessionKey: sessionKey.current || undefined,
           customerName: name, email, phone, address, city, country,
-          paymentMethod, purchaseType,
+          paymentMethod, purchaseType, displayCurrency: currency,
           coupon: !isWholesale ? coupon.trim() || undefined : undefined,
           items: items.map(item => ({
             productId: item.productId, variantId: item.variantId, quantity: item.quantity,
@@ -234,7 +243,7 @@ export default function CartPage() {
       <span className="eyebrow">ORDER RECEIVED · {completedType}</span>
       <h1>Thank you for choosing AS Collection.</h1>
       <p>Your order reference is <strong>{order}</strong>. {completedPaymentMethod === 'CARD' ? 'Your card payment has been confirmed.' : completedPaymentMethod === 'BANK_TRANSFER' ? 'Transfer the advance below and submit the receipt for manual verification.' : 'Payment is due on delivery.'} Our team will review your order details.</p>
-      {transferInfo && <section className="admin-card"><h2>{transferInfo.bank.name} · Bank transfer</h2><p><strong>Amount to transfer: PKR {Number(transferInfo.advanceAmount).toLocaleString('en-PK')}</strong>{completedType === 'WHOLESALE' && <><br/>Remaining PKR {Number(transferInfo.remainingAmount).toLocaleString('en-PK')} is due by COD on delivery.</>}</p><p>Account title: <strong>{transferInfo.bank.accountTitle}</strong><br/>IBAN: <strong>{transferInfo.bank.iban}</strong><br/>Transfer reference: <strong>{order}</strong></p><p>Order expires 36 hours after it was placed, even if a screenshot is submitted. Admin must verify the payment before confirmation.</p><form onSubmit={uploadProof}><label className="field-label">Bank transaction reference<input required minLength={3} maxLength={120} value={transferReference} onChange={e=>setTransferReference(e.target.value)}/></label><label className="field-label">Payment screenshot (JPEG, PNG, WebP · max 2 MB)<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setProofFile(e.target.files?.[0]||null)}/></label><button className="button dark" disabled={proofBusy}>{proofBusy?'Submitting…':'Submit payment proof'}</button>{proofMessage&&<p className="small-note">{proofMessage}</p>}</form></section>}
+      {transferInfo && <section className="admin-card"><h2>{transferInfo.bank.name} · Bank transfer</h2><p><strong>Amount to transfer: PKR {Number(transferInfo.advanceAmount).toLocaleString('en-PK')}</strong>{completedType === 'WHOLESALE' && isPakistan(country) && <><br/>Remaining PKR {Number(transferInfo.remainingAmount).toLocaleString('en-PK')} is due by COD on delivery.</>}</p><p>Account title: <strong>{transferInfo.bank.accountTitle}</strong><br/>IBAN: <strong>{transferInfo.bank.iban}</strong><br/>Transfer reference: <strong>{order}</strong></p><p>Order expires 36 hours after it was placed, even if a screenshot is submitted. Admin must verify the payment before confirmation.</p><form onSubmit={uploadProof}><label className="field-label">Bank transaction reference<input required minLength={3} maxLength={120} value={transferReference} onChange={e=>setTransferReference(e.target.value)}/></label><label className="field-label">Payment screenshot (JPEG, PNG, WebP · max 2 MB)<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setProofFile(e.target.files?.[0]||null)}/></label><button className="button dark" disabled={proofBusy}>{proofBusy?'Submitting…':'Submit payment proof'}</button>{proofMessage&&<p className="small-note">{proofMessage}</p>}</form></section>}
       {whatsApp && <p><a className="button gold" href={whatsApp} target="_blank" rel="noopener noreferrer">Share order in WhatsApp</a><small className="whatsapp-note">WhatsApp opens with your order details. Please press Send in WhatsApp.</small></p>}
       <Link className="button dark" href="/">Continue shopping</Link>
       <p><Link className="text-link" href="/account">Track or cancel this order</Link></p>
@@ -298,18 +307,18 @@ export default function CartPage() {
           <label className="field-label">Delivery address<textarea required autoComplete="street-address" value={address} onChange={event => setAddress(event.target.value)}/></label>
           <div className="checkout-two-col">
             <label className="field-label">City<input required autoComplete="address-level2" value={city} onChange={event => setCity(event.target.value)}/></label>
-            <label className="field-label">Country<select required value={country} onChange={event => { const next = event.target.value; setCountry(next); setPaymentMethod(isPakistan(next) ? 'COD' : 'CARD'); }}><option value="Pakistan">Pakistan</option>{internationalCountries.map((value: string) => <option key={value} value={value}>{value}</option>)}</select></label>
+            <label className="field-label">Country<select required value={country} onChange={event => { const next = event.target.value; setCountry(next); setPaymentMethod(isPakistan(next) && currency === 'PKR' && settings.codEnabled ? 'COD' : settings.bankTransferEnabled ? 'BANK_TRANSFER' : 'CARD'); }}><option value="Pakistan">Pakistan</option>{internationalCountries.map((value: string) => <option key={value} value={value}>{value}</option>)}</select></label>
           </div>
-          <p className="small-note">{isInternational ? `Estimated international delivery: ${settings.internationalDeliveryDays || '12–15 days'}. Card payment required.` : isWholesale ? 'Estimated wholesale delivery: 12–15 days after confirmation.' : 'Estimated retail delivery: 4–6 days after confirmation.'}</p>
+          <p className="small-note">{isInternational ? `Estimated international delivery: ${settings.internationalDeliveryDays || '12–15 days'}. Advance payment by bank transfer or card is required.` : isWholesale ? 'Estimated wholesale delivery: 12–15 days after confirmation.' : 'Estimated retail delivery: 4–6 days after confirmation.'}</p>
 
           <fieldset className="payment-options">
             <legend>Payment method</legend>
-            {!isInternational && <label><input type="radio" name="paymentMethod" value="COD" checked={paymentMethod === 'COD'} onChange={() => setPaymentMethod('COD')} disabled={!settings.codEnabled}/> Cash on Delivery <span>Pay when your order arrives</span></label>}
-            {!isInternational && <label><input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={paymentMethod === 'BANK_TRANSFER'} onChange={() => setPaymentMethod('BANK_TRANSFER')} disabled={!settingsReady || !settings.bankTransferEnabled}/> Bank transfer <span>{!settingsReady ? 'Temporarily unavailable' : !settings.bankTransferEnabled ? 'Currently disabled' : isWholesale ? '40% advance · remaining 60% COD at delivery' : 'Full advance payment'}</span></label>}
-            {(settings.cardPaymentsEnabled || isInternational) && <label><input type="radio" name="paymentMethod" value="CARD" checked={paymentMethod === 'CARD'} onChange={() => setPaymentMethod('CARD')} disabled={!settings.cardPaymentsEnabled}/> Card payment <span>{settings.cardPaymentsEnabled ? '5% card discount' : 'Unavailable until configured'}</span></label>}
+            {!isInternational && currency === 'PKR' && <label><input type="radio" name="paymentMethod" value="COD" checked={paymentMethod === 'COD'} onChange={() => setPaymentMethod('COD')} disabled={!settings.codEnabled}/> Cash on Delivery <span>Pay when your order arrives</span></label>}
+            <label><input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={paymentMethod === 'BANK_TRANSFER'} onChange={() => setPaymentMethod('BANK_TRANSFER')} disabled={!settingsReady || !settings.bankTransferEnabled}/> Bank transfer <span>{!settingsReady ? 'Temporarily unavailable' : !settings.bankTransferEnabled ? 'Currently disabled' : isInternational || currency === 'USD' || !isWholesale ? 'Full advance payment' : '40% advance · remaining 60% COD at delivery'}</span></label>
+            {(settings.cardPaymentsEnabled || isInternational) && <label><input type="radio" name="paymentMethod" value="CARD" checked={paymentMethod === 'CARD'} onChange={() => setPaymentMethod('CARD')} disabled={!settings.cardPaymentsEnabled || (isInternational && !internationalCardReady)}/> Card payment <span>{internationalCardReady || (!isInternational && settings.cardPaymentsEnabled) ? 'Secure card payment' : 'Unavailable until the live gateway is configured'}</span></label>}
           </fieldset>
           {settingsError && !isInternational && <p className="error-note">{settingsError}</p>}
-          {paymentMethod === 'BANK_TRANSFER' && <p className="small-note">After placing your order, the bank account and exact advance amount will appear. This option is for Pakistan only. The 36-hour order timer starts when you place the order.</p>}
+          {paymentMethod === 'BANK_TRANSFER' && <p className="small-note">After placing your order, the bank account and exact advance amount will appear. Bank transfers must be paid in full for USD or international orders. The 36-hour order timer starts when you place the order.</p>}
 
           {!isWholesale && <label className="field-label">Coupon code<input value={coupon} onChange={event => setCoupon(event.target.value.toUpperCase())} onBlur={() => setCoupon(value => value.trim())}/></label>}
           {quote.couponMessage && <p className={quote.couponApplied ? 'success-note' : 'error-note'}>{quote.couponMessage}</p>}
@@ -317,7 +326,7 @@ export default function CartPage() {
           {paymentMethod === 'COD' && !settings.codEnabled && <p className="error-note">Cash on Delivery is currently unavailable.</p>}
           {items.length > 0 && error && <p className="error-note">{error}</p>}
 
-          <button className="button dark wide" disabled={busy || (paymentMethod === 'COD' && (!settings.codEnabled || isInternational)) || (paymentMethod === 'BANK_TRANSFER' && (!settings.bankTransferEnabled || isInternational)) || (paymentMethod === 'CARD' && !settings.cardPaymentsEnabled) || (isInternational && !internationalCheckoutReady) || (isWholesale && (!quoteIsCurrent || quote.wholesaleMinimumMet !== true))}>
+          <button className="button dark wide" disabled={busy || (paymentMethod === 'COD' && (!settings.codEnabled || isInternational || currency === 'USD')) || (paymentMethod === 'BANK_TRANSFER' && (!settingsReady || !settings.bankTransferEnabled)) || (paymentMethod === 'CARD' && (!settings.cardPaymentsEnabled || (isInternational && !internationalCardReady))) || (isInternational && !internationalCheckoutReady) || (isWholesale && (!quoteIsCurrent || quote.wholesaleMinimumMet !== true))}>
             {busy ? (paymentMethod === 'CARD' ? 'Opening card checkout…' : 'Placing order…') : isWholesale && minimumRemaining > 0 ? `Add ${minimumRemaining} more pieces` : paymentMethod === 'CARD' ? 'Pay by card · 5% off' : paymentMethod === 'BANK_TRANSFER' ? 'Place bank transfer order' : 'Place Cash on Delivery order'}
           </button>
           <p className="checkout-policy-links">By placing an order you agree to our <Link href="/policies/terms">Terms</Link>, <Link href="/policies/shipping">Shipping</Link>, <Link href="/policies/returns">Returns</Link>, and <Link href="/policies/privacy">Privacy</Link>.</p>
