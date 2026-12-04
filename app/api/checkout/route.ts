@@ -84,18 +84,19 @@ export async function POST(req: Request) {
   const input = parsed.data;
 
   const domesticOrder = isPakistan(input.country);
-  if (!domesticOrder && input.paymentMethod !== 'CARD') {
-    return NextResponse.json({ error: 'International orders require card payment. Cash on Delivery is only available in Pakistan.' }, { status: 400 });
+  const preflightSettings = await getStoreSettings();
+  const currency: DisplayCurrency = input.displayCurrency ?? (preflightSettings.displayCurrency === 'USD' ? 'USD' : 'PKR');
+  if (input.paymentMethod === 'COD' && (!domesticOrder || currency === 'USD')) {
+    return NextResponse.json({ error: 'Cash on Delivery is only available for Pakistan orders displayed in PKR.' }, { status: 400 });
   }
-  if (input.paymentMethod === 'BANK_TRANSFER' && (!domesticOrder || !input.proofToken)) {
-    return NextResponse.json({ error: 'Bank transfer is available for Pakistan orders only. Refresh checkout and try again.' }, { status: 400 });
+  if (input.paymentMethod === 'BANK_TRANSFER' && (!input.proofToken || !preflightSettings.bankTransferEnabled)) {
+    return NextResponse.json({ error: 'Bank transfer is unavailable. Refresh checkout and try again.' }, { status: 400 });
   }
   const gatewayStatus = safepayStatus();
-  if (!domesticOrder && (!gatewayStatus.cardPaymentsEnabled || gatewayStatus.cardPaymentEnvironment !== 'production')) {
+  if (!domesticOrder && input.paymentMethod === 'CARD' && (!gatewayStatus.cardPaymentsEnabled || gatewayStatus.cardPaymentEnvironment !== 'production')) {
     return NextResponse.json({ error: 'International checkout is unavailable until the live card gateway is approved and configured.' }, { status: 503 });
   }
 
-  const preflightSettings = await getStoreSettings();
   const shippingError = internationalShippingError(input.country, preflightSettings);
   if (shippingError) return NextResponse.json({ error: shippingError }, { status: 400 });
 
@@ -116,19 +117,19 @@ export async function POST(req: Request) {
       const settings = await getStoreSettings(tx);
       const currentShippingError = internationalShippingError(input.country, settings);
       if (currentShippingError) throw new Error(currentShippingError);
-      if (!isPakistan(input.country) && input.paymentMethod !== 'CARD') throw new Error('International orders require card payment. Cash on Delivery is only available in Pakistan.');
-      if (input.paymentMethod === 'COD' && !settings.codEnabled) throw new Error('Cash on Delivery is currently unavailable.');
-      if (input.paymentMethod === 'BANK_TRANSFER' && (!domesticOrder || !settings.bankTransferEnabled)) throw new Error('Bank transfer is currently unavailable for this order.');
+      if (input.paymentMethod === 'COD' && (!domesticOrder || currency === 'USD' || !settings.codEnabled)) throw new Error('Cash on Delivery is only available for enabled Pakistan orders displayed in PKR.');
+      if (input.paymentMethod === 'BANK_TRANSFER' && !settings.bankTransferEnabled) throw new Error('Bank transfer is currently unavailable for this order.');
+      if (!domesticOrder && input.paymentMethod === 'CARD' && (!gatewayStatus.cardPaymentsEnabled || gatewayStatus.cardPaymentEnvironment !== 'production')) throw new Error('International card payment is unavailable until the live gateway is approved and configured.');
       const wholesaleMinimum = settings.wholesaleMinimum ?? 50;
       const wholesalePrice = settings.wholesalePrice ?? 1000;
       const wholesaleDeliveryFee = settings.wholesaleDeliveryFee ?? 850;
-      const currency: DisplayCurrency = settings.displayCurrency === 'USD' ? 'USD' : 'PKR';
+      const orderCurrency: DisplayCurrency = input.displayCurrency ?? (settings.displayCurrency === 'USD' ? 'USD' : 'PKR');
       const exchangeRate = Number(settings.usdToPkrRate) || 280;
       const deliveryFeePkr = domesticOrder
-        ? priceInPkr(settings.deliveryFee, currency, exchangeRate, settings.deliveryFeeUsdCents)
+        ? priceInPkr(settings.deliveryFee, orderCurrency, exchangeRate, settings.deliveryFeeUsdCents)
         : priceInPkr(0, 'USD', exchangeRate, settings.internationalDeliveryFeeUsdCents);
       const freeDeliveryThresholdPkr = domesticOrder
-        ? priceInPkr(settings.freeDeliveryThreshold, currency, exchangeRate, settings.freeDeliveryThresholdUsdCents)
+        ? priceInPkr(settings.freeDeliveryThreshold, orderCurrency, exchangeRate, settings.freeDeliveryThresholdUsdCents)
         : Number.MAX_SAFE_INTEGER;
       const ids = [...new Set(input.items.map((item) => item.productId))];
        const products = await tx.product.findMany({ where: { id: { in: ids }, active: true, category: { active: true } }, include: { variants: true, category: true } });
@@ -170,8 +171,8 @@ export async function POST(req: Request) {
           if (!['in', 'cm'].includes(String(line.measurements.unit || ''))) throw new Error(`Select inches or centimeters for ${product.name}.`);
         }
         const unitPrice = input.purchaseType === 'WHOLESALE'
-          ? priceInPkr(product.wholesalePrice ?? wholesalePrice, currency, exchangeRate, product.wholesalePriceUsdCents ?? settings.wholesaleUsdPriceCents)
-          : priceInPkr(product.price, currency, exchangeRate, product.priceUsdCents);
+          ? priceInPkr(product.wholesalePrice ?? wholesalePrice, orderCurrency, exchangeRate, product.wholesalePriceUsdCents ?? settings.wholesaleUsdPriceCents)
+          : priceInPkr(product.price, orderCurrency, exchangeRate, product.priceUsdCents);
         return { line, product, variant, unitPrice };
       });
 
@@ -217,12 +218,12 @@ export async function POST(req: Request) {
           address: input.address,
           city: input.city,
           country: input.country.trim(),
-          orderCurrency: currency,
+          orderCurrency,
           orderCurrencyRate: exchangeRate,
-          orderCurrencySubtotal: toCurrencyMinor(totals.subtotal, currency, exchangeRate),
-          orderCurrencyShipping: toCurrencyMinor(totals.shipping, currency, exchangeRate),
-          orderCurrencyDiscount: toCurrencyMinor(totals.discount, currency, exchangeRate),
-          orderCurrencyTotal: toCurrencyMinor(totals.total, currency, exchangeRate),
+          orderCurrencySubtotal: toCurrencyMinor(totals.subtotal, orderCurrency, exchangeRate),
+          orderCurrencyShipping: toCurrencyMinor(totals.shipping, orderCurrency, exchangeRate),
+          orderCurrencyDiscount: toCurrencyMinor(totals.discount, orderCurrency, exchangeRate),
+          orderCurrencyTotal: toCurrencyMinor(totals.total, orderCurrency, exchangeRate),
           subtotal: totals.subtotal,
           shipping: totals.shipping,
           discount: totals.discount,
@@ -230,7 +231,7 @@ export async function POST(req: Request) {
           paymentMethod: input.paymentMethod,
           paymentStatus: 'UNPAID',
           ...(input.paymentMethod === 'BANK_TRANSFER' ? {
-            advanceAmount: input.purchaseType === 'WHOLESALE' ? Math.round(totals.total * 0.4) : totals.total,
+            advanceAmount: input.purchaseType === 'WHOLESALE' && domesticOrder && orderCurrency === 'PKR' ? Math.round(totals.total * 0.4) : totals.total,
             paymentExpiresAt: new Date(Date.now() + 36 * 60 * 60 * 1000),
             proofUploadTokenHash: hashProofToken(input.proofToken!),
             bankNameSnapshot: settings.bankName,

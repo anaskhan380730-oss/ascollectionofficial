@@ -6,6 +6,7 @@ import { parseInternationalCountries } from '@/lib/shipping';
 
 type CurrencySettings = {
   currency: DisplayCurrency;
+  setCurrency: (currency: DisplayCurrency) => void;
   usdToPkrRate: number;
   wholesaleUsdPriceCents: number | null;
   formatPrice: (amountPkr: number, usdPriceCents?: number | null) => string;
@@ -13,6 +14,7 @@ type CurrencySettings = {
 
 const defaultCurrency: CurrencySettings = {
   currency: 'PKR',
+  setCurrency: () => {},
   usdToPkrRate: 280,
   wholesaleUsdPriceCents: null,
   formatPrice: amount => money(amount),
@@ -32,7 +34,10 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
         .then(response => response.ok ? response.json() : null)
         .then(settings => {
           if (!active || !settings) return;
-          setCurrency(settings.displayCurrency === 'USD' ? 'USD' : 'PKR');
+          const savedCurrency = window.localStorage.getItem('as-display-currency');
+          setCurrency(savedCurrency === 'USD' || savedCurrency === 'PKR'
+            ? savedCurrency
+            : settings.displayCurrency === 'USD' ? 'USD' : 'PKR');
           setUsdToPkrRate(Number(settings.usdToPkrRate) > 0 ? Number(settings.usdToPkrRate) : 280);
           setWholesaleUsdPriceCents(Number.isInteger(settings.wholesaleUsdPriceCents) ? settings.wholesaleUsdPriceCents : null);
         })
@@ -48,8 +53,14 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; window.clearTimeout(initialRefresh); window.clearInterval(timer); window.removeEventListener('storage', onLocalUpdate); window.removeEventListener('as-currency-settings-updated', onSameTabUpdate); window.removeEventListener('focus', refresh); };
   }, []);
 
+  const setCustomerCurrency = (nextCurrency: DisplayCurrency) => {
+    setCurrency(nextCurrency);
+    try { window.localStorage.setItem('as-display-currency', nextCurrency); } catch {}
+  };
+
   const value: CurrencySettings = {
     currency,
+    setCurrency: setCustomerCurrency,
     usdToPkrRate,
     wholesaleUsdPriceCents,
     formatPrice: (amount, overrideCents) => money(amount, currency, usdToPkrRate, overrideCents),

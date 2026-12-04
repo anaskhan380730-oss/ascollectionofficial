@@ -61,3 +61,20 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: 'Order update failed. Please try again.' }, { status: 500 });
   }
 }
+
+const deleteSchema = z.object({ id: z.string().min(1).max(191) });
+
+export async function DELETE(req: Request) {
+  if (!await isAdmin()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const parsed = deleteSchema.safeParse(await readJson(req));
+  if (!parsed.success) return NextResponse.json({ error: 'Choose a valid order to delete.' }, { status: 400 });
+
+  try {
+    const result = await db.order.deleteMany({ where: { id: parsed.data.id } });
+    if (!result.count) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+    return NextResponse.json({ deleted: true });
+  } catch (error) {
+    console.error('Admin test order delete failed:', error);
+    return NextResponse.json({ error: 'Order could not be deleted. Please try again.' }, { status: 500 });
+  }
+}
