@@ -38,6 +38,7 @@ export default async function Home() {
     orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
     take: 24,
   })));
+  const visibleProductSections = productSections.flatMap((section, index) => results[index].length ? [{ section, products: results[index] }] : []);
   const media = mediaProducts.map(product => ({
     slug: product.slug,
     name: product.name,
@@ -83,10 +84,10 @@ export default async function Home() {
       {!categories.length && <p className="muted">Collections are being prepared. Please check back soon.</p>}
     </section>
 
-    {productSections.map((section, index) => <section className="section" key={section.id}>
+    {visibleProductSections.map(({ section, products }) => <section className="section" key={section.id}>
       <div className="section-heading"><div><span className="eyebrow">AS COLLECTION</span><h2>{section.title}</h2></div><Link className="text-link" href={section.buttonUrl || `/collections/${section.key}`}>{section.buttonLabel || 'View all'} ↗</Link></div>
       {section.subtitle && <p className="section-intro">{section.subtitle}</p>}
-      <HomeProductCarousel products={results[index]} />
+      <HomeProductCarousel products={products} />
     </section>)}
 
     <section className="brand-story" id="about"><span className="eyebrow">A NOTE FROM {settings?.storeName || 'AS COLLECTION'}</span><h2>Tradition, with room to be yourself.</h2><p>Thoughtful fits. Beautiful details. Pieces that feel like you.</p><p>Made for Pakistan, with delivery and order support from our team.</p></section>
