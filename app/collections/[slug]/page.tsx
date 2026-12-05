@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Search } from 'lucide-react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ProductCard } from '@/components/product-card';
 import { money } from '@/lib/money';
@@ -24,7 +24,11 @@ export default async function Collection({ params, searchParams }: {
   const search = await searchParams;
   const special = specials[slug];
   const category = special ? null : await db.category.findFirst({ where: { slug, active: true } });
-  if (!special && !category) notFound();
+  if (!special && !category) {
+    const disabledCategory = await db.category.findUnique({ where: { slug }, select: { id: true } });
+    if (disabledCategory) redirect('/shop');
+    notFound();
+  }
 
   const page = Math.max(1, Number(search.page) || 1);
   const pageSize = 24;
