@@ -4,12 +4,11 @@ import { db } from '@/lib/db';
 import { getProductImages } from '@/lib/product-images';
 import { kidsCollectionLast } from '@/lib/category-order';
 import { money } from '@/lib/money';
-import { ProductCard } from '@/components/product-card';
+import { HomeProductCarousel } from '@/components/home-product-carousel';
 import { HeroStorefrontVisual } from '@/components/hero-storefront-visual';
 import { CustomerReviews } from '@/components/customer-reviews';
 import { ReelsSection } from '@/components/reels-section';
 import type { Prisma } from '@/generated/prisma/client';
-import type { StorefrontProduct } from '@/lib/storefront-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +36,7 @@ export default async function Home() {
     where: { active: true, ...productFilter(section) },
     include: { category: true, variants: true },
     orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
-    take: 4,
+    take: 24,
   })));
   const media = mediaProducts.map(product => ({
     slug: product.slug,
@@ -87,7 +86,7 @@ export default async function Home() {
     {productSections.map((section, index) => <section className="section" key={section.id}>
       <div className="section-heading"><div><span className="eyebrow">AS COLLECTION</span><h2>{section.title}</h2></div><Link className="text-link" href={section.buttonUrl || `/collections/${section.key}`}>{section.buttonLabel || 'View all'} ↗</Link></div>
       {section.subtitle && <p className="section-intro">{section.subtitle}</p>}
-      <ProductGrid products={results[index]} />
+      <HomeProductCarousel products={results[index]} />
     </section>)}
 
     <section className="brand-story" id="about"><span className="eyebrow">A NOTE FROM {settings?.storeName || 'AS COLLECTION'}</span><h2>Tradition, with room to be yourself.</h2><p>Thoughtful fits. Beautiful details. Pieces that feel like you.</p><p>Made for Pakistan, with delivery and order support from our team.</p></section>
@@ -96,7 +95,3 @@ export default async function Home() {
   </main>;
 }
 
-function ProductGrid({ products }: { products: StorefrontProduct[] }) {
-  if (!products.length) return <div className="empty-state"><h3>A considered collection is on its way.</h3><p>Products will appear here once the collection is ready.</p></div>;
-  return <div className="product-grid">{products.map(product => <ProductCard key={product.id} product={product} />)}</div>;
-}
