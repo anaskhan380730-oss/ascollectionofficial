@@ -18,6 +18,7 @@ const schema = z.object({
     quantity: z.number().int().min(1).max(10000),
     color: z.string().optional(),
     size: z.string().optional(),
+    fitting: z.enum(['STANDARD', 'CUSTOM']).default('STANDARD'),
   })).min(1).max(30),
 }).superRefine((value, ctx) => {
   if (value.purchaseType === 'RETAIL' && value.items.some(item => item.quantity > 20)) {
@@ -42,8 +43,9 @@ export async function POST(req: Request) {
   if (shippingError) return NextResponse.json({ error: shippingError }, { status: 400 });
   const domesticOrder = isPakistan(input.country);
   const currency: DisplayCurrency = input.displayCurrency ?? (settings.displayCurrency === 'USD' ? 'USD' : 'PKR');
-  if (input.paymentMethod === 'COD' && (!domesticOrder || currency === 'USD')) {
-    return NextResponse.json({ error: 'Cash on Delivery is only available for Pakistan orders displayed in PKR.' }, { status: 400 });
+  const hasCustomStitching = input.items.some(item => item.fitting === 'CUSTOM');
+  if (input.paymentMethod === 'COD' && (!domesticOrder || currency === 'USD' || hasCustomStitching)) {
+    return NextResponse.json({ error: 'Cash on Delivery is not available for custom-stitching orders, international orders, or USD checkout.' }, { status: 400 });
   }
   if (input.paymentMethod === 'BANK_TRANSFER' && !settings.bankTransferEnabled) {
     return NextResponse.json({ error: 'Bank transfer is currently unavailable.' }, { status: 400 });

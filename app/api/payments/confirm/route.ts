@@ -23,7 +23,9 @@ export async function POST(request: Request) {
   try {
     const payment = await fetchSafepayTracker(tracker);
     const amount = payment ? trackerPaymentAmount(payment) : null;
-    const matchesAmount = amount?.currency === 'PKR' && amount.amount === order.total * 100;
+    const expectedCurrency = order.orderCurrency === 'USD' ? 'USD' : 'PKR';
+    const expectedAmount = expectedCurrency === 'USD' ? order.orderCurrencyTotal : order.total * 100;
+    const matchesAmount = amount?.currency === expectedCurrency && amount.amount === expectedAmount;
     if (payment?.token === tracker && payment.state === 'TRACKER_ENDED' && matchesAmount) {
       const paid = await markSafepayOrderPaid(tracker);
       if (paid) return NextResponse.json({ orderNumber, paymentStatus: 'PAID' });

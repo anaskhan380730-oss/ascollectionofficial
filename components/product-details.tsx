@@ -77,7 +77,7 @@ export function ProductDetails({ product: p, customStitchingEnabled = true, deli
       <Link className="eyebrow" href={`/collections/${p.category.slug}`}>{p.category.name}</Link>
       <h1>{p.name}</h1><p className="sku">STYLE {p.sku}</p>
       <div className="price-line"><strong>{formatPrice(p.price, p.priceUsdCents)}</strong>{hasDiscount && <del>{formatPrice(compareAtPrice, p.compareAtPriceUsdCents)}</del>}</div>
-      <p className="small-note">Cash on Delivery · Delivery {formatPrice(deliveryFee, deliveryFeeUsdCents)}{freeDeliveryThreshold > 0 ? ` · Free above ${formatPrice(freeDeliveryThreshold, freeDeliveryThresholdUsdCents)}` : ''}</p>
+      <p className="small-note">{fitting === 'CUSTOM' || currency === 'USD' ? 'Advance payment required · Cash on Delivery unavailable' : 'Cash on Delivery for Pakistan standard-fit orders'} · Delivery {formatPrice(deliveryFee, deliveryFeeUsdCents)}{freeDeliveryThreshold > 0 ? ` · Free above ${formatPrice(freeDeliveryThreshold, freeDeliveryThresholdUsdCents)}` : ''}</p>
       <nav className="order-mode-switch detail-order-mode" aria-label="Choose order type"><span className="selected">Retail</span><Link href="/wholesale#wholesale-pricing">Wholesale orders</Link></nav>
       <p className="detail-description">{p.description}</p>
       {p.colors?.length > 0 && <fieldset className="color-choice-field"><legend>Colour <span>{color.split('|')[0]}</span></legend><ColorSwatches colors={p.colors} selected={color} onSelect={setColor}/></fieldset>}

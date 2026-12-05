@@ -84,10 +84,11 @@ export async function POST(req: Request) {
   const input = parsed.data;
 
   const domesticOrder = isPakistan(input.country);
+  const hasCustomStitching = input.items.some(item => item.fitting === 'CUSTOM');
   const preflightSettings = await getStoreSettings();
   const currency: DisplayCurrency = input.displayCurrency ?? (preflightSettings.displayCurrency === 'USD' ? 'USD' : 'PKR');
-  if (input.paymentMethod === 'COD' && (!domesticOrder || currency === 'USD')) {
-    return NextResponse.json({ error: 'Cash on Delivery is only available for Pakistan orders displayed in PKR.' }, { status: 400 });
+  if (input.paymentMethod === 'COD' && (!domesticOrder || currency === 'USD' || hasCustomStitching)) {
+    return NextResponse.json({ error: 'Cash on Delivery is not available for custom-stitching orders, international orders, or USD checkout.' }, { status: 400 });
   }
   if (input.paymentMethod === 'BANK_TRANSFER' && (!input.proofToken || !preflightSettings.bankTransferEnabled)) {
     return NextResponse.json({ error: 'Bank transfer is unavailable. Refresh checkout and try again.' }, { status: 400 });
@@ -117,7 +118,7 @@ export async function POST(req: Request) {
       const settings = await getStoreSettings(tx);
       const currentShippingError = internationalShippingError(input.country, settings);
       if (currentShippingError) throw new Error(currentShippingError);
-      if (input.paymentMethod === 'COD' && (!domesticOrder || currency === 'USD' || !settings.codEnabled)) throw new Error('Cash on Delivery is only available for enabled Pakistan orders displayed in PKR.');
+      if (input.paymentMethod === 'COD' && (!domesticOrder || currency === 'USD' || hasCustomStitching || !settings.codEnabled)) throw new Error('Cash on Delivery is not available for custom-stitching orders, international orders, or USD checkout.');
       if (input.paymentMethod === 'BANK_TRANSFER' && !settings.bankTransferEnabled) throw new Error('Bank transfer is currently unavailable for this order.');
       if (!domesticOrder && input.paymentMethod === 'CARD' && (!gatewayStatus.cardPaymentsEnabled || gatewayStatus.cardPaymentEnvironment !== 'production')) throw new Error('International card payment is unavailable until the live gateway is approved and configured.');
       const wholesaleMinimum = settings.wholesaleMinimum ?? 50;
@@ -283,7 +284,11 @@ export async function POST(req: Request) {
 
     let tracker = result.order.providerReference;
     if (!tracker) {
-      tracker = await createSafepayTracker(result.order.number, result.order.total);
+      tracker = await createSafepayTracker(
+        result.order.number,
+        result.order.orderCurrency === 'USD' ? 'USD' : 'PKR',
+        result.order.orderCurrency === 'USD' ? result.order.orderCurrencyTotal : result.order.total * 100,
+      );
       await db.order.update({ where: { id: result.order.id }, data: { providerReference: tracker } });
     }
     const checkoutUrl = await createSafepayCheckoutUrl(tracker, result.order.number);
