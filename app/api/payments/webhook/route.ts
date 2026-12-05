@@ -25,7 +25,9 @@ export async function POST(request: Request) {
   if (!order || order.paymentMethod !== 'CARD') return NextResponse.json({ received: true, ignored: true });
 
   if (event.type === 'payment.succeeded') {
-    if (data.state !== 'TRACKER_ENDED' || data.currency !== 'PKR' || data.amount !== order.total * 100) {
+    const expectedCurrency = order.orderCurrency === 'USD' ? 'USD' : 'PKR';
+    const expectedAmount = expectedCurrency === 'USD' ? order.orderCurrencyTotal : order.total * 100;
+    if (data.state !== 'TRACKER_ENDED' || data.currency !== expectedCurrency || data.amount !== expectedAmount) {
       return NextResponse.json({ error: 'Payment details did not match the order.' }, { status: 409 });
     }
     await markSafepayOrderPaid(data.tracker);

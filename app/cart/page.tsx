@@ -90,16 +90,17 @@ export default function CartPage() {
     : [...localWholesaleRequirements.values()].reduce((sum, item) => sum + Math.max(0, item.minimum - item.quantity), 0);
   const internationalCountries = settings.internationalShippingEnabled ? parseInternationalCountries(settings.internationalCountries) : [];
   const isInternational = !isPakistan(country);
+  const hasCustomStitching = items.some(item => item.fitting === 'CUSTOM');
   const internationalCardReady = settings.cardPaymentsEnabled && settings.cardPaymentEnvironment === 'production';
   const internationalCheckoutReady = settings.internationalShippingEnabled && Number.isInteger(settings.internationalDeliveryFeeUsdCents) && (settings.bankTransferEnabled || internationalCardReady);
 
   useEffect(() => {
-    if ((isInternational || currency === 'USD' || !settings.codEnabled) && paymentMethod === 'COD') {
+    if ((isInternational || currency === 'USD' || !settings.codEnabled || hasCustomStitching) && paymentMethod === 'COD') {
       setPaymentMethod(settings.bankTransferEnabled ? 'BANK_TRANSFER' : 'CARD');
     } else if (!isInternational && currency === 'PKR' && paymentMethod === 'CARD' && !settings.cardPaymentsEnabled && settings.codEnabled) {
       setPaymentMethod('COD');
     }
-  }, [country, currency, paymentMethod, settings.bankTransferEnabled, settings.cardPaymentsEnabled, settings.codEnabled]);
+  }, [country, currency, hasCustomStitching, paymentMethod, settings.bankTransferEnabled, settings.cardPaymentsEnabled, settings.codEnabled]);
 
   useEffect(() => {
     sessionKey.current = checkoutSessionKey();
@@ -127,7 +128,7 @@ export default function CartPage() {
           body: JSON.stringify({
             purchaseType, paymentMethod, country, displayCurrency: currency,
             coupon: !isWholesale ? coupon.trim() || undefined : undefined,
-            items: items.map(item => ({ productId: item.productId, variantId: item.variantId, quantity: item.quantity, color: item.color, size: item.size })),
+            items: items.map(item => ({ productId: item.productId, variantId: item.variantId, quantity: item.quantity, color: item.color, size: item.size, fitting: item.fitting })),
           }),
         });
         const data = await response.json();
@@ -313,10 +314,11 @@ export default function CartPage() {
 
           <fieldset className="payment-options">
             <legend>Payment method</legend>
-            {!isInternational && currency === 'PKR' && <label><input type="radio" name="paymentMethod" value="COD" checked={paymentMethod === 'COD'} onChange={() => setPaymentMethod('COD')} disabled={!settings.codEnabled}/> Cash on Delivery <span>Pay when your order arrives</span></label>}
+            {!isInternational && currency === 'PKR' && !hasCustomStitching && <label><input type="radio" name="paymentMethod" value="COD" checked={paymentMethod === 'COD'} onChange={() => setPaymentMethod('COD')} disabled={!settings.codEnabled}/> Cash on Delivery <span>Pay when your order arrives</span></label>}
             <label><input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={paymentMethod === 'BANK_TRANSFER'} onChange={() => setPaymentMethod('BANK_TRANSFER')} disabled={!settingsReady || !settings.bankTransferEnabled}/> Bank transfer <span>{!settingsReady ? 'Temporarily unavailable' : !settings.bankTransferEnabled ? 'Currently disabled' : isInternational || currency === 'USD' || !isWholesale ? 'Full advance payment' : '40% advance · remaining 60% COD at delivery'}</span></label>
             {(settings.cardPaymentsEnabled || isInternational) && <label><input type="radio" name="paymentMethod" value="CARD" checked={paymentMethod === 'CARD'} onChange={() => setPaymentMethod('CARD')} disabled={!settings.cardPaymentsEnabled || (isInternational && !internationalCardReady)}/> Card payment <span>{internationalCardReady || (!isInternational && settings.cardPaymentsEnabled) ? 'Secure card payment' : 'Unavailable until the live gateway is configured'}</span></label>}
           </fieldset>
+          {hasCustomStitching && <p className="small-note">Custom stitching orders require advance payment. Cash on Delivery is not available.</p>}
           {settingsError && !isInternational && <p className="error-note">{settingsError}</p>}
           {paymentMethod === 'BANK_TRANSFER' && <p className="small-note">After placing your order, the bank account and exact advance amount will appear. Bank transfers must be paid in full for USD or international orders. The 36-hour order timer starts when you place the order.</p>}
 
@@ -326,7 +328,7 @@ export default function CartPage() {
           {paymentMethod === 'COD' && !settings.codEnabled && <p className="error-note">Cash on Delivery is currently unavailable.</p>}
           {items.length > 0 && error && <p className="error-note">{error}</p>}
 
-          <button className="button dark wide" disabled={busy || (paymentMethod === 'COD' && (!settings.codEnabled || isInternational || currency === 'USD')) || (paymentMethod === 'BANK_TRANSFER' && (!settingsReady || !settings.bankTransferEnabled)) || (paymentMethod === 'CARD' && (!settings.cardPaymentsEnabled || (isInternational && !internationalCardReady))) || (isInternational && !internationalCheckoutReady) || (isWholesale && (!quoteIsCurrent || quote.wholesaleMinimumMet !== true))}>
+          <button className="button dark wide" disabled={busy || (paymentMethod === 'COD' && (!settings.codEnabled || isInternational || currency === 'USD' || hasCustomStitching)) || (paymentMethod === 'BANK_TRANSFER' && (!settingsReady || !settings.bankTransferEnabled)) || (paymentMethod === 'CARD' && (!settings.cardPaymentsEnabled || (isInternational && !internationalCardReady))) || (isInternational && !internationalCheckoutReady) || (isWholesale && (!quoteIsCurrent || quote.wholesaleMinimumMet !== true))}>
             {busy ? (paymentMethod === 'CARD' ? 'Opening card checkout…' : 'Placing order…') : isWholesale && minimumRemaining > 0 ? `Add ${minimumRemaining} more pieces` : paymentMethod === 'CARD' ? 'Pay by card · 5% off' : paymentMethod === 'BANK_TRANSFER' ? 'Place bank transfer order' : 'Place Cash on Delivery order'}
           </button>
           <p className="checkout-policy-links">By placing an order you agree to our <Link href="/policies/terms">Terms</Link>, <Link href="/policies/shipping">Shipping</Link>, <Link href="/policies/returns">Returns</Link>, and <Link href="/policies/privacy">Privacy</Link>.</p>

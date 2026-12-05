@@ -64,17 +64,19 @@ function appUrl() {
 
 export function safepayStatus() {
   const cardPaymentsRequested = process.env.CARD_PAYMENTS_ENABLED?.trim().toLowerCase() === 'true';
+  const environmentName = environment();
   const configured = Boolean(
     process.env.SAFEPAY_API_KEY?.trim()
     && process.env.SAFEPAY_SECRET_KEY?.trim()
     && process.env.SAFEPAY_WEBHOOK_SECRET?.trim()
     && process.env.APP_URL?.trim(),
   );
+  const liveAppCannotUseSandbox = process.env.NODE_ENV === 'production' && environmentName !== 'production';
   let safeUrl = false;
   try { appUrl(); safeUrl = true; } catch { safeUrl = false; }
   return {
-    cardPaymentsEnabled: cardPaymentsRequested && configured && safeUrl,
-    cardPaymentEnvironment: environment(),
+    cardPaymentsEnabled: cardPaymentsRequested && configured && safeUrl && !liveAppCannotUseSandbox,
+    cardPaymentEnvironment: environmentName,
     cardWebhookConfigured: Boolean(process.env.SAFEPAY_WEBHOOK_SECRET?.trim()),
   };
 }
@@ -111,15 +113,15 @@ async function safepayRequest<T>(path: string, body?: Record<string, unknown>): 
   return result;
 }
 
-export async function createSafepayTracker(orderNumber: string, totalPkr: number) {
-  if (!Number.isSafeInteger(totalPkr) || totalPkr < 1) throw new Error('The payment total is invalid.');
+export async function createSafepayTracker(orderNumber: string, currency: 'PKR' | 'USD', amountMinor: number) {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor < 1) throw new Error('The payment total is invalid.');
   const response = await safepayRequest<TrackerResponse>('/order/payments/v3/', {
     merchant_api_key: process.env.SAFEPAY_API_KEY!,
     intent: 'CYBERSOURCE',
     mode: 'payment',
     entry_mode: 'raw',
-    currency: 'PKR',
-    amount: totalPkr * 100,
+    currency,
+    amount: amountMinor,
     metadata: { order_id: orderNumber },
     include_fees: false,
   });
