@@ -1,0 +1,6 @@
+import { absoluteUrl } from '@/lib/seo';
+
+export function GET() {
+  const body = `# AS Collection\n\n> Pakistani women's fashion, including trousers and seasonal clothing. Online retail and wholesale ordering.\n\n## Main pages\n- [Home](${absoluteUrl('/')})\n- [Shop all products](${absoluteUrl('/shop')})\n- [Wholesale orders](${absoluteUrl('/wholesale')})\n- [About AS Collection](${absoluteUrl('/about')})\n- [Contact](${absoluteUrl('/contact')})\n\n## Helpful information\n- [Trousers size chart](${absoluteUrl('/size-chart')})\n- [Palazzo and Flapper size chart](${absoluteUrl('/size-chart/palazzo')})\n- [Shipping and delivery](${absoluteUrl('/policies/shipping')})\n- [Returns and exchanges](${absoluteUrl('/policies/returns')})\n- [Terms of service](${absoluteUrl('/policies/terms')})\n- [Privacy](${absoluteUrl('/policies/privacy')})\n\nProduct prices and availability are shown on each product page and may change. International delivery is available only when enabled at checkout. For current product information, browse the shop and active collections.\n`;
+  return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+}

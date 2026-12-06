@@ -4,6 +4,7 @@ import Link from 'next/link';
 export const metadata: Metadata = {
   title: 'Trousers Size Chart | AS Collection',
   description: 'Check the AS Collection trousers waist, thigh, length, and bottom measurements for sizes M, L, and XL.',
+  alternates: { canonical: '/size-chart' },
 };
 
 const rows = [

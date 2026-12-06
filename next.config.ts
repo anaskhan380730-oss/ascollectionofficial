@@ -4,6 +4,13 @@ const nextConfig: NextConfig = {
   turbopack: { root: process.cwd() },
   poweredByHeader: false,
   images: { remotePatterns: [{ protocol: 'https', hostname: '**' }] },
+  async rewrites() {
+    return [{
+      source: '/',
+      destination: '/markdown',
+      has: [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }],
+    }];
+  },
   async headers() {
     return [{
       source: '/:path*',

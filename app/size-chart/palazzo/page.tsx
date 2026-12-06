@@ -1,4 +1,11 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+    title: 'Palazzo & Flapper Size Chart | AS Collection',
+    description: 'View AS Collection Palazzo and Flapper standard measurements for sizes M, L, and XL.',
+    alternates: { canonical: '/size-chart/palazzo' },
+};
 
 const sizes = [
     { size: 'Medium (M)', waist: '26', thigh: '30', length: '36', bottom: '12' },
