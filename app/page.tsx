@@ -9,7 +9,7 @@ import { HeroStorefrontVisual } from '@/components/hero-storefront-visual';
 import { CustomerReviews } from '@/components/customer-reviews';
 import { ReelsSection } from '@/components/reels-section';
 import type { Prisma } from '@/generated/prisma/client';
-import { itemListJsonLd } from '@/lib/structured-data';
+import { homepageProductsJsonLd } from '@/lib/structured-data';
 import { jsonLd } from '@/lib/seo';
 import type { Metadata } from 'next';
 
@@ -41,7 +41,7 @@ export default async function Home() {
     where: { active: true, ...productFilter(section) },
     include: { category: true, variants: true },
     orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
-    take: 24,
+    take: 12,
   })));
   const visibleProductSections = productSections.flatMap((section, index) => results[index].length ? [{ section, products: results[index] }] : []);
   const media = mediaProducts.map(product => ({
@@ -57,10 +57,10 @@ export default async function Home() {
   const displayCurrency = settings?.displayCurrency === 'USD' ? 'USD' : 'PKR';
   const usdToPkrRate = Number(settings?.usdToPkrRate) || 280;
 
-  const homeProducts = results.flat().slice(0, 24);
+  const homeProducts = [...new Map(results.flat().map(product => [product.id, product])).values()].slice(0, 12);
 
   return <main>
-    {homeProducts.length > 0 && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(itemListJsonLd(homeProducts, 'AS Collection featured products')) }} />}
+    {homeProducts.length > 0 && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(homepageProductsJsonLd(homeProducts)) }} />}
     <section className="hero hero-storefront">
       <div className="hero-layout">
         <div className="hero-copy">

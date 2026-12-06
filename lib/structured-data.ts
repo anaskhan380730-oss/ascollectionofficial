@@ -49,3 +49,32 @@ export function itemListJsonLd(products: CatalogProduct[], name: string) {
     })),
   };
 }
+
+export function homepageProductsJsonLd(products: CatalogProduct[]) {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': products.slice(0, 12).map(product => {
+      const image = getProductImages(product).slice(0, 1).map(absoluteUrl)[0];
+      const inStock = product.variants?.some(variant => variant.active && variant.stock > 0) ?? false;
+      const productUrl = absoluteUrl(`/product/${product.slug}`);
+      return {
+        '@type': 'Product',
+        '@id': `${productUrl}#product`,
+        name: product.name,
+        sku: product.sku,
+        category: product.category?.name,
+        image,
+        url: productUrl,
+        brand: { '@type': 'Brand', name: SITE_NAME },
+        offers: {
+          '@type': 'Offer',
+          url: productUrl,
+          priceCurrency: 'PKR',
+          price: product.price,
+          availability: `https://schema.org/${inStock ? 'InStock' : 'OutOfStock'}`,
+          itemCondition: 'https://schema.org/NewCondition',
+        },
+      };
+    }),
+  };
+}
