@@ -37,13 +37,27 @@ export default async function Home() {
   const hero = sections.find(section => section.key === 'hero');
   const productSections = sections.filter(section => section.key !== 'hero');
   const orderedCategories = kidsCollectionLast(categories);
-  const results = await Promise.all(productSections.map(section => db.product.findMany({
+  const configuredSectionKeys = new Set(productSections.map(section => section.key));
+  const reservedSectionKeys = new Set(['new-arrivals', 'best-sellers', 'offers', 'special-offers']);
+  const categorySections = orderedCategories
+    .filter(category => !configuredSectionKeys.has(category.slug) && !reservedSectionKeys.has(category.slug))
+    .map(category => ({
+      id: `category-${category.id}`,
+      key: category.slug,
+      title: category.name,
+      subtitle: category.description,
+      buttonUrl: `/collections/${category.slug}`,
+      buttonLabel: `Shop ${category.name}`,
+      productSlugs: null,
+    }));
+  const homepageProductSections = [...productSections, ...categorySections];
+  const results = await Promise.all(homepageProductSections.map(section => db.product.findMany({
     where: { active: true, ...productFilter(section) },
     include: { category: true, variants: true },
     orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
     take: 12,
   })));
-  const visibleProductSections = productSections.flatMap((section, index) => results[index].length ? [{ section, products: results[index] }] : []);
+  const visibleProductSections = homepageProductSections.flatMap((section, index) => results[index].length ? [{ section, products: results[index] }] : []);
   const media = mediaProducts.map(product => ({
     slug: product.slug,
     name: product.name,
