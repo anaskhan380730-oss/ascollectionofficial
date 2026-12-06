@@ -6,6 +6,7 @@ import { db } from '@/lib/db';
 export const metadata: Metadata = {
   title: 'Contact AS Collection',
   description: 'Contact AS Collection by email, WhatsApp, or phone for help with products and orders.',
+  alternates: { canonical: '/contact' },
 };
 
 export const dynamic = 'force-dynamic';

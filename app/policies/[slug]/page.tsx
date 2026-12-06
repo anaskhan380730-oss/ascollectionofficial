@@ -2,6 +2,15 @@ import { connection } from 'next/server';
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { policyContent, policyPages } from '@/lib/policy-content';
+import type { Metadata } from 'next';
+import { absoluteUrl } from '@/lib/seo';
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const policy = policyPages[slug as keyof typeof policyPages];
+  if (!policy) return { title: 'Page not found', robots: { index: false, follow: false } };
+  return { title: policy.title, description: `${policy.title} information for AS Collection customers.`, alternates: { canonical: absoluteUrl(`/policies/${slug}`) } };
+}
 
 export default async function PolicyPage({ params }: { params: Promise<{ slug: string }> }) {
   await connection();

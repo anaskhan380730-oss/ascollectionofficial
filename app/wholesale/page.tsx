@@ -1,10 +1,17 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import { db } from '@/lib/db';
 import { WholesaleCatalog } from '@/components/wholesale-catalog';
 import { money } from '@/lib/money';
 import { safepayStatus } from '@/lib/payments/safepay';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Wholesale clothing | AS Collection',
+  description: 'Explore AS Collection wholesale clothing, per-piece pricing, minimum quantities, and Pakistan delivery details.',
+  alternates: { canonical: '/wholesale' },
+};
 
 export default async function WholesalePage() {
   const [products, settings] = await Promise.all([

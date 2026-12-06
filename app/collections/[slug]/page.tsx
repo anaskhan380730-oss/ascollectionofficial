@@ -7,6 +7,9 @@ import { money } from '@/lib/money';
 import { colorHex, colorName } from '@/lib/colors';
 import type { CSSProperties } from 'react';
 import type { Prisma } from '@/generated/prisma/client';
+import type { Metadata } from 'next';
+import { absoluteUrl, jsonLd, metaDescription } from '@/lib/seo';
+import { itemListJsonLd } from '@/lib/structured-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +18,21 @@ const specials: Record<string, { name: string; where: Prisma.ProductWhereInput }
   'best-sellers': { name: 'Best Sellers', where: { featured: true } },
   offers: { name: 'Offers & Sale', where: { OR: [{ compareAtPrice: { not: null } }, { compareAtPriceUsdCents: { not: null } }] } },
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const special = specials[slug];
+  const category = special ? null : await db.category.findFirst({ where: { slug, active: true }, select: { name: true, description: true } });
+  if (!special && !category) return { title: 'Collection', robots: { index: false, follow: false } };
+  const title = special?.name || category!.name;
+  const canonical = absoluteUrl(`/collections/${slug}`);
+  return {
+    title,
+    description: metaDescription(category?.description, `Explore ${title} from AS Collection.`),
+    alternates: { canonical },
+    openGraph: { type: 'website', title, description: metaDescription(category?.description, `Explore ${title} from AS Collection.`), url: canonical },
+  };
+}
 
 export default async function Collection({ params, searchParams }: {
   params: Promise<{ slug: string }>;
@@ -52,6 +70,7 @@ export default async function Collection({ params, searchParams }: {
   const usdToPkrRate = Number(settings?.usdToPkrRate) || 280;
 
   return <main className="page-wrap">
+    {products.length > 0 && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(itemListJsonLd(products, `${special?.name || category?.name} collection`)) }} />}
     <div className="collection-title"><span className="eyebrow">THE AS EDIT</span><h1>{special?.name || category?.name}</h1><p>{category?.description || 'A considered edit of pieces, made for the way you move.'}</p></div>
     {slug === 'offers' && offers.length > 0 && <div className="offer-list">{offers.filter(promotion => promotion.maxUses === null || promotion.useCount < promotion.maxUses).map(promotion => <article key={promotion.id}><strong>{promotion.name}</strong><span>{promotion.code ? `Use code ${promotion.code}` : promotion.type.replaceAll('_', ' ')}{promotion.minimumOrder ? ` · Minimum ${money(promotion.minimumOrder, displayCurrency, usdToPkrRate)}` : ''}</span></article>)}</div>}
     <form method="get" className="filterbar">

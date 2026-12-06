@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: 'About AS Collection',
   description: 'Discover AS Collection, established in 2021, its seasonal fabrics, standard colours, and Pakistani clothing range.',
+  alternates: { canonical: '/about' },
 };
 
 const collections = ['Trousers', 'Farshi Shalwar', 'Flappers', 'Palazzo', 'Kurtis'];

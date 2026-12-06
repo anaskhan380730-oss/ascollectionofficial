@@ -1,3 +1,6 @@
 import{db}from'@/lib/db';import{ProductCard}from'@/components/product-card';
+import type { Metadata } from 'next';
+import { privateMetadata } from '@/lib/seo';
 export const dynamic='force-dynamic';
+export const metadata: Metadata = privateMetadata('Search');
 export default async function SearchPage({searchParams}:{searchParams:Promise<{q?:string}>}){const{q=''}=await searchParams;const products=q?await db.product.findMany({where:{active:true,category:{active:true},OR:[{name:{contains:q}},{description:{contains:q}},{sku:{contains:q}},{category:{name:{contains:q}}}]},include:{category:true,variants:true}}):[];return <main className="page-wrap"><div className="collection-title"><span className="eyebrow">FIND YOUR NEXT FAVOURITE</span><h1>Search</h1></div><form className="filterbar"><input autoFocus name="q" placeholder="Search products and collections" defaultValue={q}/><button className="button dark">Search</button></form>{products.length?<div className="product-grid">{products.map(p=><ProductCard key={p.id} product={p}/>)}</div>:<div className="empty-state"><h3>{q?'No matching pieces found':'What are you looking for?'}</h3><p>Try another product name, design, category or style.</p></div>}</main>}

@@ -39,9 +39,24 @@ const siteJsonLd = {
   '@graph': [
     {
       '@type': 'Organization',
+      '@id': `${siteOrigin()}/#organization`,
       name: SITE_NAME,
       url: siteOrigin(),
       logo: absoluteUrl('/as-logo.png'),
+      telephone: '+923121205506',
+      email: 'ascollection221@gmail.com',
+      contactPoint: {
+        '@type': 'ContactPoint',
+        telephone: '+923121205506',
+        email: 'ascollection221@gmail.com',
+        contactType: 'customer service',
+        areaServed: 'PK',
+        availableLanguage: ['English', 'Urdu'],
+      },
+      sameAs: [
+        'https://www.instagram.com/as_collection_63?bqrl=YXkwenFrbG41Njdn',
+        'https://www.facebook.com/profile.php?id=100090587501987',
+      ],
     },
     {
       '@type': 'WebSite',

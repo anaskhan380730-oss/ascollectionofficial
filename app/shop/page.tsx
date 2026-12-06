@@ -11,6 +11,7 @@ import type { Prisma } from '@/generated/prisma/client';
 export const metadata: Metadata = {
   title: 'Shop All | AS Collection',
   description: 'Browse all AS Collection clothing, then filter by category, colour, and price.',
+  alternates: { canonical: '/shop' },
 };
 
 export const dynamic = 'force-dynamic';
