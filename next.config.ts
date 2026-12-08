@@ -3,6 +3,7 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_BUILD_DIST_DIR || '.next',
   turbopack: { root: process.cwd() },
   poweredByHeader: false,
+  serverExternalPackages: ['tesseract.js', '@tesseract.js-data/eng'],
   images: { remotePatterns: [{ protocol: 'https', hostname: '**' }] },
   async rewrites() {
     return [{
