@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     : bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP';
   if (!valid) return NextResponse.json({ error: 'The file content does not match its image type.' }, { status: 400 });
 
-  const order = await db.order.findUnique({ where: { number: orderNumber }, select: { id: true, status: true, paymentMethod: true, paymentExpiresAt: true, proofUploadTokenHash: true, bankIbanSnapshot: true, total: true, advanceAmount: true } });
+  const order = await db.order.findUnique({ where: { number: orderNumber }, select: { id: true, status: true, paymentMethod: true, paymentExpiresAt: true, proofUploadTokenHash: true, bankNameSnapshot: true, bankAccountTitleSnapshot: true, bankIbanSnapshot: true, total: true, advanceAmount: true } });
   if (!order || order.paymentMethod !== 'BANK_TRANSFER' || order.proofUploadTokenHash !== hashProofToken(token)) return NextResponse.json({ error: 'Order reference or secure upload link is invalid.' }, { status: 404 });
   if (order.status !== 'PENDING' || !order.paymentExpiresAt || order.paymentExpiresAt <= new Date()) return NextResponse.json({ error: 'This order is expired or no longer accepting payment proof.' }, { status: 409 });
   if (!order.bankIbanSnapshot) return NextResponse.json({ error: 'The store bank account is not configured for this order. Please contact the store.' }, { status: 503 });
@@ -37,6 +37,8 @@ export async function POST(request: Request) {
   try {
     match = await analyzeBankSlip(bytes, {
       iban: order.bankIbanSnapshot,
+      accountTitle: order.bankAccountTitleSnapshot || '',
+      bankName: order.bankNameSnapshot || '',
       amount: order.advanceAmount || order.total,
       reference,
     });
@@ -45,7 +47,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'We could not read this image. Upload a clear bank transfer slip and try again.' }, { status: 503 });
   }
   if (!match.hasReadableText) return NextResponse.json({ error: 'This image does not look like a readable bank slip. Upload the actual slip, not a logo or unrelated picture.' }, { status: 400 });
-  if (!match.hasIban) return NextResponse.json({ error: 'The bank slip must visibly show the store IBAN for this order.' }, { status: 400 });
+  if (!match.hasIban) return NextResponse.json({ error: 'The receipt must show the store IBAN, or clearly show the recipient bank, account title, and matching masked account number.' }, { status: 400 });
   if (!match.hasAmount) return NextResponse.json({ error: `The bank slip must show the exact required amount: PKR ${(order.advanceAmount || order.total).toLocaleString('en-PK')}.` }, { status: 400 });
   if (!match.hasReference) return NextResponse.json({ error: 'The transaction reference you entered must exactly appear on the bank slip.' }, { status: 400 });
 
