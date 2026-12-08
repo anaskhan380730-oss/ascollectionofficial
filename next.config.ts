@@ -4,6 +4,12 @@ const nextConfig: NextConfig = {
   turbopack: { root: process.cwd() },
   poweredByHeader: false,
   serverExternalPackages: ['tesseract.js', '@tesseract.js-data/eng'],
+  outputFileTracingIncludes: {
+    '/api/checkout/proof': [
+      './node_modules/tesseract.js-core/**/*',
+      './node_modules/@tesseract.js-data/eng/**/*.traineddata.gz',
+    ],
+  },
   images: { remotePatterns: [{ protocol: 'https', hostname: '**' }] },
   async rewrites() {
     return [{
