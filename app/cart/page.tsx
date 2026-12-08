@@ -228,13 +228,17 @@ export default function CartPage() {
   async function uploadProof(event: React.FormEvent) {
     event.preventDefault();
     if (!proofFile) { setProofMessage('Choose your payment screenshot first.'); return; }
+    if (proofFile.size > 2 * 1024 * 1024) { setProofMessage('Payment screenshot must be 2 MB or smaller.'); return; }
     setProofBusy(true); setProofMessage('');
     const form = new FormData();
     form.set('orderNumber', order); form.set('proofToken', proofToken); form.set('transactionReference', transferReference); form.set('file', proofFile);
     try {
       const response = await fetch('/api/checkout/proof', { method: 'POST', body: form });
-      const data = await response.json();
-      setProofMessage(response.ok ? data.message : data.error || 'Could not submit payment proof.');
+      const body = await response.text();
+      let data: { message?: string; error?: string } | null = null;
+      try { data = JSON.parse(body) as { message?: string; error?: string }; } catch { /* Host or proxy may return an HTML error page. */ }
+      if (data) setProofMessage(response.ok ? data.message || 'Payment proof submitted.' : data.error || `Payment proof service returned HTTP ${response.status}.`);
+      else setProofMessage(`Payment proof service returned an unexpected response (HTTP ${response.status}). Please try again later.`);
     } catch { setProofMessage('Could not reach the payment proof service.'); }
     finally { setProofBusy(false); }
   }
