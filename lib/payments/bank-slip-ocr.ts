@@ -38,8 +38,32 @@ function containsAmount(text: string, expectedAmount: number) {
   });
 }
 
+function containsMaskedRecipientAccount(text: string, expected: { iban: string; accountTitle: string; bankName: string }) {
+  const lines = text.split(/\r?\n/);
+  const destinationIndex = lines.findIndex(line => /transferred\s+to|beneficiary|recipient|\bto\b/i.test(line));
+  const sourceIndex = lines.findIndex(line => /^\s*from\b/i.test(line));
+  // A masked account is only safe to match when the receipt clearly labels the destination before the sender.
+  if (destinationIndex < 0 || (sourceIndex >= 0 && sourceIndex < destinationIndex)) return false;
+
+  const section = lines.slice(destinationIndex, sourceIndex > destinationIndex ? sourceIndex : destinationIndex + 8).join(' ');
+  const compactSection = compact(section);
+  const compactIban = compact(expected.iban);
+  const bankAccount = compactIban.slice(8); // Pakistani IBAN: PK + check digits + four-letter bank code + account number.
+  const prefix = bankAccount.slice(0, 2);
+  const suffix = bankAccount.slice(-4);
+  const maskedAccount = prefix && suffix && new RegExp(`${prefix}\\D{1,24}${suffix}`).test(normalizeDigits(section));
+  const recipientName = compact(expected.accountTitle);
+  const bankName = compact(expected.bankName).replace(/BANK$/, '');
+
+  return Boolean(maskedAccount && recipientName && bankName
+    && compactSection.includes(recipientName)
+    && compactSection.includes(bankName));
+}
+
 export async function analyzeBankSlip(image: Buffer, expected: {
   iban: string;
+  accountTitle: string;
+  bankName: string;
   amount: number;
   reference: string;
 }) {
@@ -48,7 +72,7 @@ export async function analyzeBankSlip(image: Buffer, expected: {
   const text = data.text || '';
 
   return {
-    hasIban: Boolean(expected.iban) && compact(text).includes(compact(expected.iban)),
+    hasIban: Boolean(expected.iban) && (compact(text).includes(compact(expected.iban)) || containsMaskedRecipientAccount(text, expected)),
     hasAmount: containsAmount(text, expected.amount),
     hasReference: Boolean(expected.reference) && compact(text).includes(compact(expected.reference)),
     hasReadableText: text.trim().length >= 12,
