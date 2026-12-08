@@ -37,6 +37,10 @@ export async function PATCH(req: Request) {
     return await db.$transaction(async tx => {
       const current = await tx.order.findUnique({ where: { id } });
       if (!current) throw new OrderStateError('Order not found.');
+      const wholesaleBalanceCollected = current.orderType === 'WHOLESALE' && current.paymentStatus === 'PARTIALLY_PAID' && data.paymentStatus === 'PAID' && status === 'DELIVERED';
+      if (current.paymentMethod === 'BANK_TRANSFER' && data.paymentStatus !== undefined && data.paymentStatus !== current.paymentStatus && ['PAID', 'PARTIALLY_PAID'].includes(data.paymentStatus) && !wholesaleBalanceCollected) {
+        throw new OrderStateError('Bank transfers can only be marked paid after an admin approves the submitted payment proof.');
+      }
       if (current.paymentMethod === 'BANK_TRANSFER' && current.paymentStatus === 'UNPAID' && ['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(status)) {
         throw new OrderStateError('Verify the bank transfer in the order proof panel before confirming this order.');
       }
