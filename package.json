@@ -59,7 +59,9 @@
   },
   "overrides": {
     "flatted": "3.5.0",
-    "mysql2": "3.26.0",
+    "mysql2": "3.26.4",
+    "js-yaml": "4.3.3",
+    "minimatch@^11.0.1": "11.0.10",
     "effect": "3.22.1"
   }
 }
