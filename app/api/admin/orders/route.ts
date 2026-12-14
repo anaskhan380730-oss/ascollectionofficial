@@ -10,7 +10,7 @@ export async function GET() {
   if (!await isAdmin()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     await expirePendingBankTransfers();
-    const orders = await db.order.findMany({ include: { items: true, cancellation: true, paymentProof: { select: { id: true, transactionReference: true, mimeType: true, fileName: true, status: true, submittedAt: true, reviewedAt: true, reviewNote: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
+    const orders = await db.order.findMany({ include: { items: { include: { product: { select: { sku: true, slug: true, images: true } } } }, cancellation: true, paymentProof: { select: { id: true, transactionReference: true, mimeType: true, fileName: true, status: true, submittedAt: true, reviewedAt: true, reviewNote: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
     return NextResponse.json(orders);
   } catch (error) {
     console.error('Admin orders load failed:', error);
@@ -56,7 +56,7 @@ export async function PATCH(req: Request) {
         ? { paidCurrency: paymentCurrency, paidAmountMinor: paymentCurrency === 'USD' ? Math.round(current.total / (Number(current.orderCurrencyRate) || 280) * 100) : current.total }
         : data.paymentStatus === 'PARTIALLY_PAID' ? { paidCurrency: 'PKR', paidAmountMinor: current.advanceAmount ?? current.paidAmountMinor ?? Math.round(current.total * 0.4) }
         : data.paidCurrency ? { paidCurrency: data.paidCurrency } : {};
-      const order = await tx.order.update({ where: { id }, data: { ...data, status, ...paidFields }, include: { items: true, cancellation: true, paymentProof: { select: { id: true, transactionReference: true, mimeType: true, fileName: true, status: true, submittedAt: true, reviewedAt: true, reviewNote: true } } } });
+      const order = await tx.order.update({ where: { id }, data: { ...data, status, ...paidFields }, include: { items: { include: { product: { select: { sku: true, slug: true, images: true } } } }, cancellation: true, paymentProof: { select: { id: true, transactionReference: true, mimeType: true, fileName: true, status: true, submittedAt: true, reviewedAt: true, reviewNote: true } } } });
       return NextResponse.json(order);
     });
   } catch (error) {
