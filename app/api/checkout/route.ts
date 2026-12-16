@@ -278,7 +278,45 @@ export async function POST(req: Request) {
       return { order, whatsapp: settings.whatsappNumber, created: true };
     }, { isolationLevel: 'Serializable' });
 
-    if (result.order.paymentMethod === 'COD') return responseForOrder(result.order, result.whatsapp, result.created ? 201 : 200);
+    if (result.order.paymentMethod === 'COD') {
+  const eventId = result.created
+    ? `purchase_${result.order.id}`
+    : undefined;
+
+  if (eventId) {
+    void sendMetaEvent({
+      eventName: 'Purchase',
+      eventId,
+      eventSourceUrl: req.headers.get('referer') || 'https://ascollectionofficial.store/cart',
+      actionSource: 'website',
+      userData: {
+        email: result.order.email,
+        phone: result.order.phone,
+        firstName: result.order.customerName.split(' ')[0],
+        lastName: result.order.customerName.split(' ').slice(1).join(' '),
+        city: result.order.city,
+        country: 'PK',
+        externalId: result.order.id,
+        clientIpAddress: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || null,
+        clientUserAgent: req.headers.get('user-agent'),
+      },
+      customData: {
+        value: result.order.total,
+        currency: 'PKR',
+        content_type: 'product',
+        content_ids: result.order.items.map(item => item.productId),
+        num_items: result.order.items.reduce((sum, item) => sum + item.quantity, 0),
+      },
+    });
+  }
+
+  return responseForOrder(
+    result.order,
+    result.whatsapp,
+    result.created ? 201 : 200,
+    eventId
+  );
+}
     if (result.order.paymentMethod === 'BANK_TRANSFER') {
       if (result.order.proofUploadTokenHash !== hashProofToken(input.proofToken!)) return NextResponse.json({ error: 'This checkout token does not match the saved order. Start checkout again.' }, { status: 409 });
       if (result.order.status === 'CANCELLED') return NextResponse.json({ error: 'This order has expired. Please place a new order.' }, { status: 409 });
