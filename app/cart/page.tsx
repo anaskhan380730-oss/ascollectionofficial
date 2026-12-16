@@ -53,6 +53,8 @@ export default function CartPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
   const [error, setError] = useState('');
   const [order, setOrder] = useState('');
+  const [purchaseEventId, setPurchaseEventId] = useState('');
+const [completedOrderTotal, setCompletedOrderTotal] = useState(0);
   const [completedPaymentMethod, setCompletedPaymentMethod] = useState<PaymentMethod>('COD');
   const [transferInfo, setTransferInfo] = useState<TransferInfo | null>(null);
   const [proofToken, setProofToken] = useState('');
@@ -178,6 +180,66 @@ export default function CartPage() {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [name, email, phone, address, city, country, purchaseType, items]);
 
+  useEffect(() => {
+  if (
+    !order ||
+    completedPaymentMethod !== 'COD' ||
+    !purchaseEventId
+  ) return;
+
+  const pixel = (window as Window & {
+    fbq?: (...args: unknown[]) => void;
+  }).fbq;
+
+  if (!pixel) return;
+
+  const storageKey = `meta_purchase_${purchaseEventId}`;
+
+  if (sessionStorage.getItem(storageKey)) return;
+
+  pixel(
+  'track',
+  'Purchase',
+  {
+    value: completedOrderTotal,
+    currency: 'PKR',
+  },
+  {
+    eventID: purchaseEventId,
+  }
+);
+
+pixel(
+  'track',
+  'Purchase',
+  {
+    value: completedOrderTotal,
+    currency: 'PKR',
+  },
+  {
+    eventID: purchaseEventId,
+  }
+);
+
+sessionStorage.setItem(storageKey, 'sent');
+
+  pixel(
+    'track',
+    'Purchase',
+    {
+      value: completedOrderTotal,
+      currency: 'PKR',
+    },
+    {
+      eventID: purchaseEventId,
+    }
+  );
+}, [
+  order,
+  completedPaymentMethod,
+  purchaseEventId,
+  completedOrderTotal,
+]);
   async function checkout(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -210,6 +272,8 @@ export default function CartPage() {
         throw new Error('Safepay did not confirm the checkout session. Please try again.');
       }
       setOrder(data.orderNumber);
+      setPurchaseEventId(data.eventId || '');
+setCompletedOrderTotal(Number(data.total) || 0);
       setCompletedPaymentMethod(paymentMethod);
       if (paymentMethod === 'BANK_TRANSFER') { setTransferInfo(data); setProofToken(data.proofToken); }
       setCompletedType(purchaseType);
