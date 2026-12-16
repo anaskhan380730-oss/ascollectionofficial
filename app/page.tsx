@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { db } from '@/lib/db';
 import { getProductImages } from '@/lib/product-images';
 import { kidsCollectionLast } from '@/lib/category-order';
 import { money } from '@/lib/money';
@@ -11,6 +10,7 @@ import { ReelsSection } from '@/components/reels-section';
 import type { Prisma } from '@/generated/prisma/client';
 import { homepageProductsJsonLd } from '@/lib/structured-data';
 import { jsonLd } from '@/lib/seo';
+import { getCachedHomepageData, getCachedHomepageSectionProducts } from '@/lib/storefront-cache';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = { alternates: { canonical: '/' } };
@@ -26,14 +26,7 @@ function productFilter(section: { key: string; productSlugs: unknown }): Prisma.
 }
 
 export default async function Home() {
-  const [sections, categories, settings, mediaProducts, storeReels, customerReviews] = await Promise.all([
-    db.siteSection.findMany({ where: { visible: true }, orderBy: { sortOrder: 'asc' } }),
-    db.category.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
-    db.storeSettings.findUnique({ where: { id: 'store' } }),
-    db.product.findMany({ where: { active: true, category: { active: true } }, include: { category: true, variants: true }, orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }], take: 12 }),
-    db.storeReel.findMany({ where: { active: true }, include: { product: { select: { slug: true, active: true } } }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }] }),
-    db.review.findMany({ where: { approved: true, customerConsent: true }, orderBy: { createdAt: 'desc' }, take: 6, select: { id: true, author: true, rating: true, body: true, source: true, verifiedPurchase: true, screenshotConsent: true, screenshotUrl: true } }),
-  ]);
+  const [sections, categories, settings, mediaProducts, storeReels, customerReviews] = await getCachedHomepageData();
   const hero = sections.find(section => section.key === 'hero');
   const productSections = sections.filter(section => section.key !== 'hero');
   const orderedCategories = kidsCollectionLast(categories);
@@ -51,12 +44,7 @@ export default async function Home() {
       productSlugs: null,
     }));
   const homepageProductSections = [...productSections, ...categorySections];
-  const results = await Promise.all(homepageProductSections.map(section => db.product.findMany({
-    where: { active: true, ...productFilter(section) },
-    include: { category: true, variants: true },
-    orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
-    take: 12,
-  })));
+  const results = await Promise.all(homepageProductSections.map(section => getCachedHomepageSectionProducts({ active: true, ...productFilter(section) })));
   const visibleProductSections = homepageProductSections.flatMap((section, index) => results[index].length ? [{ section, products: results[index] }] : []);
   const media = mediaProducts.map(product => ({
     slug: product.slug,
