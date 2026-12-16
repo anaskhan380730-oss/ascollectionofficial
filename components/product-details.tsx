@@ -1,5 +1,24 @@
 'use client';
-import { useEffect, useState } from 'react';
+type MetaPixelWindow = Window & {
+  fbq?: (
+    command: string,
+    event: string,
+    parameters?: Record<string, unknown>
+  ) => void;
+};
+
+function trackMetaEvent(
+  event: string,
+  parameters: Record<string, unknown>
+) {
+  if (typeof window === 'undefined') return;
+
+  const fbq = (window as MetaPixelWindow).fbq;
+
+  if (fbq) {
+    fbq('track', event, parameters);
+  }
+}
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -28,6 +47,17 @@ export function ProductDetails({ product: p, customStitchingEnabled = true, deli
   const selected = p.variants.find(variant => variant.active && variant.color === color && variant.size === size)
     || p.variants.find(variant => variant.active && variant.color === null && variant.size === null);
   const stock = selected?.stock || 0;
+  useEffect(() => {
+  trackMetaEvent('ViewContent', {
+    content_ids: [p.id],
+    content_type: 'product',
+    content_name: p.name,
+    value: currency === 'USD'
+      ? currentUsdCents / 100
+      : p.price,
+    currency: currency,
+  });
+}, [p.id]);
   const hasTrousersSizeChart = p.category.slug === 'trousers';
   const hasPalazzoSizeChart = /palazzo|plazo|flapper/.test(p.category.slug.toLowerCase());
   const sizeChartHref = hasPalazzoSizeChart ? '/size-chart/palazzo' : hasTrousersSizeChart ? '/size-chart' : null;
@@ -63,6 +93,16 @@ export function ProductDetails({ product: p, customStitchingEnabled = true, deli
       quantity, purchaseType: 'RETAIL',
     });
     if (!accepted) { alert('Your bag currently has wholesale items. Clear it before starting a retail order.'); return; }
+    trackMetaEvent('AddToCart', {
+  content_ids: [p.id],
+  content_type: 'product',
+  content_name: p.name,
+  value: (currency === 'USD'
+    ? currentUsdCents / 100
+    : p.price) * quantity,
+  currency: currency,
+  num_items: quantity,
+});
     setAdded(true);
     if (buyNow) router.push('/cart');
   }
