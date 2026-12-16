@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
-import { db } from '@/lib/db';
 import { ProductCard } from '@/components/product-card';
 import { colorHex, colorName } from '@/lib/colors';
 import { kidsCollectionLast } from '@/lib/category-order';
 import type { CSSProperties } from 'react';
 import type { Prisma } from '@/generated/prisma/client';
+import { getCachedShopCategories, getCachedShopColors, getCachedShopProducts } from '@/lib/storefront-cache';
 
 export const metadata: Metadata = {
   title: 'Shop All | AS Collection',
@@ -69,15 +69,14 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
         ? { featured: 'desc', createdAt: 'desc' }
         : { createdAt: 'desc' };
 
-  const [total, categories, allProducts] = await Promise.all([
-    db.product.count({ where }),
-    db.category.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true } }),
-    db.product.findMany({ where: { active: true, category: { active: true } }, select: { colors: true }, take: 500 }),
-  ]);
+  const [categories, allProducts] = await Promise.all([getCachedShopCategories(), getCachedShopColors()]);
   const orderedCategories = kidsCollectionLast(categories);
+  const [total, requestedProducts] = await getCachedShopProducts(where, orderBy, (requestedPage - 1) * pageSize, pageSize);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, pages);
-  const products = await db.product.findMany({ where, include: { category: true, variants: true }, orderBy, skip: (page - 1) * pageSize, take: pageSize });
+  const products = page === requestedPage
+    ? requestedProducts
+    : (await getCachedShopProducts(where, orderBy, (page - 1) * pageSize, pageSize))[1];
   const colors = [...new Set(allProducts.flatMap(product => Array.isArray(product.colors) ? product.colors.filter((value): value is string => typeof value === 'string') : []))].sort((a, b) => colorName(a).localeCompare(colorName(b)));
 
   return <main className="page-wrap shop-page">
