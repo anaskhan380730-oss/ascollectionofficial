@@ -1,3 +1,4 @@
+import { sendMetaEvent } from '@/lib/meta-capi';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { checkoutSchema } from '@/lib/validators';
@@ -37,10 +38,16 @@ function orderMessage(order: CheckoutOrder, number: string, whatsapp: string) {
     : null;
 }
 
-function responseForOrder(order: CheckoutOrder, whatsapp: string, status = 200) {
+function responseForOrder(
+  order: CheckoutOrder,
+  whatsapp: string,
+  status = 200,
+  eventId?: string
+) {
   return NextResponse.json({
     ok: true,
     orderNumber: order.number,
+    eventId,
     total: order.total,
     discount: order.discount,
     shipping: order.shipping,
