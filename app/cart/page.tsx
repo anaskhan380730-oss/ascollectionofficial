@@ -195,33 +195,9 @@ const [completedOrderTotal, setCompletedOrderTotal] = useState(0);
 
   const storageKey = `meta_purchase_${purchaseEventId}`;
 
-  if (sessionStorage.getItem(storageKey)) return;
-
-  pixel(
-  'track',
-  'Purchase',
-  {
-    value: completedOrderTotal,
-    currency: 'PKR',
-  },
-  {
-    eventID: purchaseEventId,
-  }
-);
-
-pixel(
-  'track',
-  'Purchase',
-  {
-    value: completedOrderTotal,
-    currency: 'PKR',
-  },
-  {
-    eventID: purchaseEventId,
-  }
-);
-
-sessionStorage.setItem(storageKey, 'sent');
+  try {
+    if (sessionStorage.getItem(storageKey)) return;
+  } catch {}
 
   pixel(
     'track',
@@ -234,6 +210,10 @@ sessionStorage.setItem(storageKey, 'sent');
       eventID: purchaseEventId,
     }
   );
+
+  try {
+    sessionStorage.setItem(storageKey, 'sent');
+  } catch {}
 }, [
   order,
   completedPaymentMethod,
