@@ -284,7 +284,7 @@ export async function POST(req: Request) {
     : undefined;
 
   if (eventId) {
-    void sendMetaEvent({
+    await sendMetaEvent({
       eventName: 'Purchase',
       eventId,
       eventSourceUrl: req.headers.get('referer') || 'https://ascollectionofficial.store/cart',
