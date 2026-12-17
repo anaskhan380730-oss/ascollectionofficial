@@ -1,3 +1,4 @@
+import { sendMetaEvent } from '@/lib/meta-capi';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
