@@ -77,6 +77,7 @@ const [completedOrderTotal, setCompletedOrderTotal] = useState(0);
   const requestKey = useRef('');
   const proofTokenRef = useRef('');
   const sessionKey = useRef('');
+  const [checkoutSession, setCheckoutSession] = useState('');
   const wholesaleQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const isWholesale = items.length > 0 && purchaseType === 'WHOLESALE';
   const wholesaleMinimum = Number(settings.wholesaleMinimum) || 50;
@@ -106,6 +107,7 @@ const [completedOrderTotal, setCompletedOrderTotal] = useState(0);
 
   useEffect(() => {
     sessionKey.current = checkoutSessionKey();
+setCheckoutSession(sessionKey.current);
     fetch('/api/settings').then(async response => {
       const data = await response.json().catch(() => null);
       if (!response.ok || !data || typeof data !== 'object' || typeof data.bankTransferEnabled !== 'boolean') {
@@ -179,6 +181,41 @@ const [completedOrderTotal, setCompletedOrderTotal] = useState(0);
     }, 450);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [name, email, phone, address, city, country, purchaseType, items]);
+  useEffect(() => {
+  if (!items.length || !sessionKey.current || quote.total <= 0) return;
+
+  const pixel = (window as Window & {
+    fbq?: (...args: unknown[]) => void;
+  }).fbq;
+
+  if (!pixel) return;
+
+  const eventId = `initiate_checkout_${sessionKey.current}`;
+  const storageKey = `meta_initiate_checkout_${sessionKey.current}`;
+
+  try {
+    if (sessionStorage.getItem(storageKey)) return;
+  } catch {}
+
+  pixel(
+    'track',
+    'InitiateCheckout',
+    {
+      value: quote.total,
+      currency,
+      content_ids: items.map(item => item.productId),
+      content_type: 'product',
+      num_items: items.reduce((sum, item) => sum + item.quantity, 0),
+    },
+    {
+      eventID: eventId,
+    }
+  );
+
+  try {
+    sessionStorage.setItem(storageKey, 'sent');
+  } catch {}
+}, [items, quote.total, currency, checkoutSession]);
 
   useEffect(() => {
   if (
