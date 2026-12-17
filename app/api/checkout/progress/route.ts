@@ -106,7 +106,9 @@ export async function POST(request: Request) {
         email: fields.email || undefined,
         phone: fields.phone || undefined,
         city: fields.city || undefined,
-        country: fields.country || undefined,
+        country: fields.country?.toLowerCase() === 'pakistan'
+  ? 'pk'
+  : undefined,
         clientIpAddress:
           request.headers.get('x-forwarded-for')?.split(',')[0]?.trim(),
         clientUserAgent: request.headers.get('user-agent') || undefined,
