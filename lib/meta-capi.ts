@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 const META_GRAPH_VERSION = 'v25.0';
+const META_TEST_EVENT_CODE = process.env.META_TEST_EVENT_CODE;
 
 type MetaUserData = {
   email?: string | null;
@@ -71,22 +72,24 @@ export async function sendMetaEvent(event: MetaEvent) {
     fbp: user.fbp || undefined,
   };
 
-  const payload = {
-    data: [
-      {
-        event_name: event.eventName,
-        event_time: event.eventTime || Math.floor(Date.now() / 1000),
-        event_id: event.eventId,
-        action_source: event.actionSource || 'website',
-        event_source_url: event.eventSourceUrl,
-        user_data: Object.fromEntries(
-          Object.entries(userData).filter(([, value]) => value !== undefined)
-        ),
-        custom_data: event.customData || {},
-      },
-    ],
-  };
-
+ const payload = {
+  ...(META_TEST_EVENT_CODE
+    ? { test_event_code: META_TEST_EVENT_CODE }
+    : {}),
+  data: [
+    {
+      event_name: event.eventName,
+      event_time: event.eventTime || Math.floor(Date.now() / 1000),
+      event_id: event.eventId,
+      action_source: event.actionSource || 'website',
+      event_source_url: event.eventSourceUrl,
+      user_data: Object.fromEntries(
+        Object.entries(userData).filter(([, value]) => value !== undefined)
+      ),
+      custom_data: event.customData || {},
+    },
+  ],
+};
   try {
     const response = await fetch(
       `https://graph.facebook.com/${META_GRAPH_VERSION}/${pixelId}/events?access_token=${encodeURIComponent(accessToken)}`,
