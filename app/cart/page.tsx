@@ -146,7 +146,7 @@ setCheckoutSession(sessionKey.current);
   }, [items, coupon, purchaseType, isWholesale, paymentMethod, country, currency]);
 
   useEffect(() => {
-    if (!items.length || !sessionKey.current) return;
+    if (!items.length || !sessionKey.current || quote.total <= 0) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -154,33 +154,34 @@ setCheckoutSession(sessionKey.current);
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           signal: controller.signal,
-          body: JSON.stringify({
-            sessionKey: sessionKey.current,
-            step: address || city ? 'delivery' : phone || email || name ? 'contact' : 'opened',
-            customerName: name || undefined,
-            email: email || undefined,
-            phone: phone || undefined,
-            address: address || undefined,
-            city: city || undefined,
-            country: country || undefined,
-            purchaseType,
-            items: items.map(item => ({
-              productId: item.productId,
-              name: item.name,
-              quantity: item.quantity,
-              price: item.price,
-              color: item.color,
-              size: item.size,
-            })),
-          }),
-        });
+         body: JSON.stringify({
+  sessionKey: sessionKey.current,
+  step: address || city ? 'delivery' : phone || email || name ? 'contact' : 'opened',
+  customerName: name || undefined,
+  email: email || undefined,
+  phone: phone || undefined,
+  address: address || undefined,
+  city: city || undefined,
+  country: country || undefined,
+  purchaseType,
+  checkoutValue: quote.total,
+currency,
+  items: items.map(item => ({
+    productId: item.productId,
+    name: item.name,
+    quantity: item.quantity,
+    price: item.price,
+    color: item.color,
+    size: item.size,
+  })),
+}),
         if (response.ok) setSaveNote('Details saved');
       } catch {
         if (!controller.signal.aborted) setSaveNote('');
       }
     }, 450);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [name, email, phone, address, city, country, purchaseType, items]);
+  }, [name, email, phone, address, city, country, purchaseType, items, quote.total, currency, checkoutSession]);
   useEffect(() => {
   if (!items.length || !sessionKey.current || quote.total <= 0) return;
 
