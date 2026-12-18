@@ -6,7 +6,7 @@ type MetaPixelWindow = Window & {
   event: string,
   parameters?: Record<string, unknown>,
   options?: { eventID?: string }
-) => void;
+) => void;};
 function trackMetaEvent(
   event: string,
   parameters: Record<string, unknown>,
