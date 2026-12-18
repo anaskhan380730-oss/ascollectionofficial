@@ -67,7 +67,7 @@ export async function POST(req: Request) {
       return match ? decodeURIComponent(match[1]) : undefined;
     };
 
-    await sendMetaEvent({
+    const metaResult = await sendMetaEvent({
       eventName: 'ViewContent',
       eventId,
       eventSourceUrl:
@@ -89,6 +89,12 @@ export async function POST(req: Request) {
         currency,
       },
     });
+    if (!metaResult.success) {
+  return NextResponse.json(
+    { success: false, error: 'Meta CAPI request failed.' },
+    { status: 502 }
+  );
+}
 
     return NextResponse.json({ success: true });
   } catch (error) {
