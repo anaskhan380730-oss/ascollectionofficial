@@ -129,15 +129,40 @@ const viewContentTracked = useRef('');
       quantity, purchaseType: 'RETAIL',
     });
     if (!accepted) { alert('Your bag currently has wholesale items. Clear it before starting a retail order.'); return; }
-    trackMetaEvent('AddToCart', {
+  const eventId = `add_to_cart_${crypto.randomUUID()}`;
+
+const value =
+  (currency === 'USD'
+    ? currentUsdCents / 100
+    : p.price) * quantity;
+
+const eventData = {
   content_ids: [p.id],
   content_type: 'product',
   content_name: p.name,
-  value: (currency === 'USD'
-    ? currentUsdCents / 100
-    : p.price) * quantity,
-  currency: currency,
+  value,
+  currency,
   num_items: quantity,
+};
+
+// Browser Pixel
+trackMetaEvent('AddToCart', eventData, eventId);
+
+// Server CAPI
+fetch('/api/meta/add-to-cart', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    productId: p.id,
+    eventId,
+    currency,
+    quantity,
+  }),
+  keepalive: true,
+}).catch(error => {
+  console.error('AddToCart CAPI request failed:', error);
 });
     setAdded(true);
     if (buyNow) router.push('/cart');
