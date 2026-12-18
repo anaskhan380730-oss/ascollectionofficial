@@ -1,23 +1,27 @@
 'use client';
 import { useEffect, useState } from 'react';
 type MetaPixelWindow = Window & {
-  fbq?: (
-    command: string,
-    event: string,
-    parameters?: Record<string, unknown>
-  ) => void;
-};
-
+ fbq?: (
+  command: string,
+  event: string,
+  parameters?: Record<string, unknown>,
+  options?: { eventID?: string }
+) => void;
 function trackMetaEvent(
   event: string,
-  parameters: Record<string, unknown>
+  parameters: Record<string, unknown>,
+  eventId?: string
 ) {
   if (typeof window === 'undefined') return;
 
   const fbq = (window as MetaPixelWindow).fbq;
 
   if (fbq) {
-    fbq('track', event, parameters);
+    if (eventId) {
+      fbq('track', event, parameters, { eventID: eventId });
+    } else {
+      fbq('track', event, parameters);
+    }
   }
 }
 import Image from 'next/image';
