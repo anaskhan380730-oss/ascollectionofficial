@@ -173,9 +173,10 @@ currency,
     price: item.price,
     color: item.color,
     size: item.size,
-  })),
+   })),
 }),
-        if (response.ok) setSaveNote('Details saved');
+});
+if (response.ok) setSaveNote('Details saved');
       } catch {
         if (!controller.signal.aborted) setSaveNote('');
       }
