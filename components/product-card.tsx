@@ -32,29 +32,81 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
   const stock = selected?.stock ?? 0;
 
   function quickAdd() {
-    if (!selected || quantity > stock) return;
-    const accepted = add({
-      productId: product.id,
-      variantId: selected.id,
-      name: product.name,
-      slug: product.slug,
-      image,
-      price: product.price,
-      usdPriceCents,
-      color: color || undefined,
-      size: size || undefined,
-      fitting: 'STANDARD',
-      quantity,
-      purchaseType: 'RETAIL',
-    });
-    if (!accepted) {
-      setMessage('Your bag has wholesale pieces. Clear it before starting a retail order.');
-      setQuickOpen(false);
-      return;
-    }
-    setMessage(`${quantity} ${quantity === 1 ? 'piece' : 'pieces'} added to your bag.`);
+  if (!selected || quantity > stock) return;
+
+  const accepted = add({
+    productId: product.id,
+    variantId: selected.id,
+    name: product.name,
+    slug: product.slug,
+    image,
+    price: product.price,
+    usdPriceCents,
+    color: color || undefined,
+    size: size || undefined,
+    fitting: 'STANDARD',
+    quantity,
+    purchaseType: 'RETAIL',
+  });
+
+  if (!accepted) {
+    setMessage('Your bag has wholesale pieces. Clear it before starting a retail order.');
     setQuickOpen(false);
+    return;
   }
+
+  const eventId = `add_to_cart_${crypto.randomUUID()}`;
+
+  const value =
+    (currency === 'USD'
+      ? effectiveUsdCents / 100
+      : product.price) * quantity;
+
+  const eventData = {
+    content_ids: [product.id],
+    content_type: 'product',
+    content_name: product.name,
+    value,
+    currency,
+    num_items: quantity,
+  };
+
+  // Browser Pixel
+  const fbq = (
+    window as Window & {
+      fbq?: (
+        command: string,
+        event: string,
+        parameters?: Record<string, unknown>,
+        options?: { eventID?: string }
+      ) => void;
+    }
+  ).fbq;
+
+  fbq?.('track', 'AddToCart', eventData, {
+    eventID: eventId,
+  });
+
+  // Server CAPI
+  fetch('/api/meta/add-to-cart', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      productId: product.id,
+      eventId,
+      currency,
+      quantity,
+    }),
+    keepalive: true,
+  }).catch(error => {
+    console.error('AddToCart CAPI request failed:', error);
+  });
+
+  setMessage(`${quantity} ${quantity === 1 ? 'piece' : 'pieces'} added to your bag.`);
+  setQuickOpen(false);
+}
 
   return <article className="product-card">
     <Link className="product-card-link" href={`/product/${product.slug}`}>
