@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 type MetaPixelWindow = Window & {
  fbq?: (
   command: string,
@@ -36,6 +36,7 @@ import { ColorSwatches } from '@/components/color-controls';
 
 export function ProductDetails({ product: p, customStitchingEnabled = true, deliveryFee = 250, freeDeliveryThreshold = 10000, deliveryFeeUsdCents = null, freeDeliveryThresholdUsdCents = null, internationalCountries = '', internationalDeliveryDays = '12–15 days', internationalCheckoutReady = false }: { product: ProductDetailsRecord; customStitchingEnabled?: boolean; deliveryFee?: number; freeDeliveryThreshold?: number; deliveryFeeUsdCents?: number | null; freeDeliveryThresholdUsdCents?: number | null; internationalCountries?: string; internationalDeliveryDays?: string; internationalCheckoutReady?: boolean }) {
   const router = useRouter();
+const viewContentTracked = useRef('');
   const [color, setColor] = useState(p.colors?.[0] || ''), [size, setSize] = useState(p.sizes?.[0] || '');
   const [fitting, setFitting] = useState<'STANDARD' | 'CUSTOM'>('STANDARD'), [unit, setUnit] = useState('in');
   const [measurements, setMeasurements] = useState<Record<string, string>>({}), [added, setAdded] = useState(false);
@@ -52,17 +53,47 @@ export function ProductDetails({ product: p, customStitchingEnabled = true, deli
   const selected = p.variants.find(variant => variant.active && variant.color === color && variant.size === size)
     || p.variants.find(variant => variant.active && variant.color === null && variant.size === null);
   const stock = selected?.stock || 0;
-  useEffect(() => {
-  trackMetaEvent('ViewContent', {
+ useEffect(() => {
+  const trackingKey = `${p.id}:${currency}`;
+
+  if (viewContentTracked.current === trackingKey) return;
+
+  viewContentTracked.current = trackingKey;
+
+  const eventId = `view_content_${crypto.randomUUID()}`;
+
+  const value =
+    currency === 'USD'
+      ? currentUsdCents / 100
+      : p.price;
+
+  const eventData = {
     content_ids: [p.id],
     content_type: 'product',
     content_name: p.name,
-    value: currency === 'USD'
-      ? currentUsdCents / 100
-      : p.price,
-    currency: currency,
+    value,
+    currency,
+  };
+
+  // Browser Pixel event
+  trackMetaEvent('ViewContent', eventData, eventId);
+
+  // Server CAPI event
+  fetch('/api/meta/view-content', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      productId: p.id,
+      eventId,
+      currency,
+    }),
+    keepalive: true,
+  }).catch(error => {
+    console.error('ViewContent CAPI request failed:', error);
   });
-}, [p.id]);
+}, [p.id, p.name, p.price, currentUsdCents, currency]);
   const hasTrousersSizeChart = p.category.slug === 'trousers';
   const hasPalazzoSizeChart = /palazzo|plazo|flapper/.test(p.category.slug.toLowerCase());
   const sizeChartHref = hasPalazzoSizeChart ? '/size-chart/palazzo' : hasTrousersSizeChart ? '/size-chart' : null;
