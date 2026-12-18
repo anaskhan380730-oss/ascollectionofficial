@@ -4,7 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useState } from 'react';
 import { Check, ShoppingBag, X } from 'lucide-react';
-import { getProductImages } from '@/lib/product-images';
+import { cloudinaryImageLoader, getProductImages, isCloudinaryImage } from '@/lib/product-images';
 import { useCurrency } from '@/components/currency-provider';
 import type { StorefrontProduct } from '@/lib/storefront-types';
 import { useCart } from './cart-context';
@@ -111,7 +111,7 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
   return <article className="product-card">
     <Link className="product-card-link" href={`/product/${product.slug}`}>
       <div className="product-image">
-        {image ? <Image src={image} alt={product.name} fill sizes="(max-width: 760px) 50vw, 25vw"/> : <div className="image-placeholder"><span>AS COLLECTION</span><small>Product image</small></div>}
+        {image ? <Image src={image} alt={product.name} fill sizes="(max-width: 560px) 86vw, (max-width: 760px) 47vw, (max-width: 1100px) 31vw, 23vw" quality={75} loader={isCloudinaryImage(image) ? cloudinaryImageLoader : undefined}/> : <div className="image-placeholder"><span>AS COLLECTION</span><small>Product image</small></div>}
         {product.isNew && <span className="badge">NEW</span>}
         {discounted && <span className="badge sale-badge">OFFER</span>}
       </div>

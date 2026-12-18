@@ -30,7 +30,7 @@ import { useRouter } from 'next/navigation';
 import { useCart } from './cart-context';
 import { useCurrency } from '@/components/currency-provider';
 import { measurementGroups } from '@/lib/measurements';
-import { getProductImages } from '@/lib/product-images';
+import { cloudinaryImageLoader, getProductImages, isCloudinaryImage } from '@/lib/product-images';
 import type { ProductDetailsRecord } from '@/lib/storefront-types';
 import { ColorSwatches } from '@/components/color-controls';
 
@@ -171,7 +171,7 @@ fetch('/api/meta/add-to-cart', {
   return <main className="page-wrap product-detail">
     <div className="detail-gallery">
       <div className="detail-main-image" role="button" tabIndex={image ? 0 : -1} aria-label="Open product image gallery" onClick={() => image && setZoom(true)} onKeyDown={event => { if (image && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setZoom(true); } }}>
-        {image ? <Image src={image} alt={p.name} fill sizes="(max-width: 900px) 100vw, 50vw" priority /> : <div className="image-placeholder"><span>AS COLLECTION</span></div>}
+        {image ? <Image src={image} alt={p.name} fill sizes="(max-width: 900px) 100vw, 50vw" preload loader={isCloudinaryImage(image) ? cloudinaryImageLoader : undefined} /> : <div className="image-placeholder"><span>AS COLLECTION</span></div>}
         {images.length > 1 && <><button className="detail-gallery-arrow detail-gallery-previous" type="button" aria-label="Previous product image" onClick={event => { event.stopPropagation(); moveImage(-1); }}><span>‹</span></button><button className="detail-gallery-arrow detail-gallery-next" type="button" aria-label="Next product image" onClick={event => { event.stopPropagation(); moveImage(1); }}><span>›</span></button><span className="detail-gallery-count">{imageIndex + 1} / {images.length} · auto</span></>}
       </div>
       {images.length > 1 && <div className="detail-gallery-dots" aria-label="Choose product image">{images.map((src: string, index: number) => <button key={`${src}-${index}`} className={index === imageIndex ? 'active' : ''} type="button" onClick={() => setImageIndex(index)} aria-label={`View product image ${index + 1}`} />)}</div>}
@@ -194,6 +194,6 @@ fetch('/api/meta/add-to-cart', {
       {added && <p className="success-note">Added to your bag. <Link href="/cart">View bag →</Link></p>}
       <details className="policy"><summary>Delivery & exchanges</summary><p>Pakistan retail orders are estimated to arrive in 4–6 days after confirmation. Wholesale orders are estimated at 12–15 days. Delivery charges are shown at checkout. {internationalCheckoutReady ? `International delivery is available to ${internationalCountries}; estimated delivery is ${internationalDeliveryDays}. Card payment is required for international orders.` : 'International delivery is not open yet; USD prices alone do not mean international checkout is available.'} Custom-stitching orders are reviewed before production. See our <Link href="/policies/shipping">shipping details</Link> and <Link href="/policies/returns">returns & exchanges policy</Link>.</p></details>
     </div>
-    {zoom && <div className="image-lightbox" role="dialog" aria-modal="true" aria-label={`${p.name} image gallery`} onClick={() => setZoom(false)}><button className="lightbox-close" type="button" onClick={() => setZoom(false)}>Close ×</button>{images.length > 1 && <button className="lightbox-arrow lightbox-previous" type="button" aria-label="Previous image" onClick={event => { event.stopPropagation(); moveImage(-1); }}>‹</button>}<Image className="lightbox-image" src={image} alt={p.name} width={1200} height={1600} onClick={event => event.stopPropagation()} />{images.length > 1 && <button className="lightbox-arrow lightbox-next" type="button" aria-label="Next image" onClick={event => { event.stopPropagation(); moveImage(1); }}>›</button>}<span className="lightbox-count">{imageIndex + 1} / {images.length}</span></div>}
+    {zoom && <div className="image-lightbox" role="dialog" aria-modal="true" aria-label={`${p.name} image gallery`} onClick={() => setZoom(false)}><button className="lightbox-close" type="button" onClick={() => setZoom(false)}>Close ×</button>{images.length > 1 && <button className="lightbox-arrow lightbox-previous" type="button" aria-label="Previous image" onClick={event => { event.stopPropagation(); moveImage(-1); }}>‹</button>}<Image className="lightbox-image" src={image} alt={p.name} width={1200} height={1600} loader={isCloudinaryImage(image) ? cloudinaryImageLoader : undefined} onClick={event => event.stopPropagation()} />{images.length > 1 && <button className="lightbox-arrow lightbox-next" type="button" aria-label="Next image" onClick={event => { event.stopPropagation(); moveImage(1); }}>›</button>}<span className="lightbox-count">{imageIndex + 1} / {images.length}</span></div>}
   </main>;
 }
