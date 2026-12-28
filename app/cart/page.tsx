@@ -7,6 +7,8 @@ import { useCart } from '@/components/cart-context';
 import { ColorSwatches } from '@/components/color-controls';
 import { useCurrency } from '@/components/currency-provider';
 import { isPakistan, parseInternationalCountries } from '@/lib/shipping';
+import { DeliveryMap } from '@/components/delivery-map';
+import { deliveryAddressError, type DeliveryDetails } from '@/lib/delivery-address';
 
 type PaymentMethod = 'COD' | 'CARD' | 'BANK_TRANSFER';
 type CheckoutSettings = {
@@ -47,6 +49,7 @@ export default function CartPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [deliveryDetails, setDeliveryDetails] = useState<DeliveryDetails>({ house: '', landmark: '' });
   const [city, setCity] = useState('');
   const [country, setCountry] = useState('Pakistan');
   const [coupon, setCoupon] = useState('');
@@ -261,6 +264,10 @@ if (response.ok) setSaveNote('Details saved');
 ]);
   async function checkout(event: React.FormEvent) {
     event.preventDefault();
+    if (!isInternational) {
+      const problem = deliveryAddressError(address, city, deliveryDetails);
+      if (problem) { setError(problem); return; }
+    }
     setBusy(true);
     setError('');
     if (!requestKey.current) requestKey.current = crypto.randomUUID();
@@ -273,6 +280,7 @@ if (response.ok) setSaveNote('Details saved');
           ...(paymentMethod === 'BANK_TRANSFER' ? { proofToken: proofTokenRef.current } : {}),
           sessionKey: sessionKey.current || undefined,
           customerName: name, email, phone, address, city, country,
+          deliveryDetails: !isInternational ? deliveryDetails : undefined,
           paymentMethod, purchaseType, displayCurrency: currency,
           coupon: !isWholesale ? coupon.trim() || undefined : undefined,
           items: items.map(item => ({
@@ -392,9 +400,14 @@ setCompletedOrderTotal(Number(data.total) || 0);
           <label className="field-label">Full name<input required autoComplete="name" value={name} onChange={event => setName(event.target.value)}/></label>
           <label className="field-label">WhatsApp number<input required type="tel" autoComplete="tel" inputMode="tel" placeholder="03001234567" value={phone} onChange={event => setPhone(event.target.value)}/></label>
           <label className="field-label">Email<input required type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)}/></label>
-          <label className="field-label">Delivery address<textarea required autoComplete="street-address" value={address} onChange={event => setAddress(event.target.value)}/></label>
+          {!isInternational && <DeliveryMap details={deliveryDetails} onDetails={setDeliveryDetails} onAddress={setAddress} onCity={setCity} />}
+          <label className="field-label">Delivery address<textarea required autoComplete="street-address" value={address} onChange={event => { setAddress(event.target.value); setDeliveryDetails(d => ({ ...d, pin: undefined })); }}/></label>
+          {!isInternational && <>
+            <label className="field-label">House / building number (or landmark below)<input maxLength={100} value={deliveryDetails.house} onChange={event => setDeliveryDetails(d => ({ ...d, house: event.target.value }))}/></label>
+            <label className="field-label">Nearby landmark (if no house number)<input maxLength={250} value={deliveryDetails.landmark} onChange={event => setDeliveryDetails(d => ({ ...d, landmark: event.target.value }))}/></label>
+          </>}
           <div className="checkout-two-col">
-            <label className="field-label">City<input required autoComplete="address-level2" value={city} onChange={event => setCity(event.target.value)}/></label>
+            <label className="field-label">City<input required autoComplete="address-level2" value={city} onChange={event => { setCity(event.target.value); setDeliveryDetails(d => ({ ...d, pin: undefined })); }}/></label>
             <label className="field-label">Country<select required value={country} onChange={event => { const next = event.target.value; setCountry(next); setPaymentMethod(isPakistan(next) && currency === 'PKR' && settings.codEnabled ? 'COD' : settings.bankTransferEnabled ? 'BANK_TRANSFER' : 'CARD'); }}><option value="Pakistan">Pakistan</option>{internationalCountries.map((value: string) => <option key={value} value={value}>{value}</option>)}</select></label>
           </div>
           <p className="small-note">{isInternational ? `Estimated international delivery: ${settings.internationalDeliveryDays || '12–15 days'}. Advance payment by bank transfer or card is required.` : isWholesale ? 'Estimated wholesale delivery: 12–15 days after confirmation.' : 'Estimated retail delivery: 4–6 days after confirmation.'}</p>
