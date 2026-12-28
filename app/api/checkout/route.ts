@@ -7,6 +7,7 @@ import { priceInPkr, type DisplayCurrency } from '@/lib/money';
 import { measurementGroups } from '@/lib/measurements';
 import { assertSafepayReady, createSafepayCheckoutUrl, createSafepayTracker, safepayStatus } from '@/lib/payments/safepay';
 import { internationalShippingError, isPakistan } from '@/lib/shipping';
+import { deliveryAddressError, formatDeliveryAddress } from '@/lib/delivery-address';
 import { getStoreSettings } from '@/lib/store-settings';
 import { hashProofToken } from '@/lib/bank-transfer';
 import type { Order, OrderItem } from '@/generated/prisma/client';
@@ -91,6 +92,10 @@ export async function POST(req: Request) {
   const input = parsed.data;
 
   const domesticOrder = isPakistan(input.country);
+  if (domesticOrder) {
+    const problem = deliveryAddressError(input.address, input.city, input.deliveryDetails);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  }
   const hasCustomStitching = input.items.some(item => item.fitting === 'CUSTOM');
   const preflightSettings = await getStoreSettings();
   const currency: DisplayCurrency = input.displayCurrency ?? (preflightSettings.displayCurrency === 'USD' ? 'USD' : 'PKR');
@@ -223,7 +228,7 @@ export async function POST(req: Request) {
           customerName: input.customerName,
           email: input.email.toLowerCase(),
           phone: input.phone,
-          address: input.address,
+          address: formatDeliveryAddress(input.address, domesticOrder ? input.deliveryDetails : undefined),
           city: input.city,
           country: input.country.trim(),
           orderCurrency,
