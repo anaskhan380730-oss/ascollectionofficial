@@ -3,7 +3,6 @@ import { z } from 'zod';
 export const deliveryDetailsSchema = z.object({
   house: z.string().trim().max(100).default(''),
   landmark: z.string().trim().max(250).default(''),
-  pin: z.object({ lat: z.number().min(23).max(38), lng: z.number().min(60).max(78) }).optional(),
 });
 
 export type DeliveryDetails = z.infer<typeof deliveryDetailsSchema>;
@@ -23,6 +22,5 @@ export function formatDeliveryAddress(address: string, details?: DeliveryDetails
   if (!details) return address.trim();
   return [address.trim(), details.house && `House/building: ${details.house}`,
     details.landmark && `Landmark: ${details.landmark}`,
-    details.pin && `Map: https://www.google.com/maps?q=${details.pin.lat},${details.pin.lng}`,
   ].filter(Boolean).join(' | ');
 }
